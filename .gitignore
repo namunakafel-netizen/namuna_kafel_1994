@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.db
+.env
+backend/.env
+
+# Flutter / Dart
+.dart_tool/
+**/build/
+.pub-cache/
+.pub/
+windows/flutter/ephemeral/
+**/windows/flutter/ephemeral/
+
+# IDE & OS
+.idea/
+.vscode/*.log
+.DS_Store
+Thumbs.db
+
+# Uploads
+backend/uploads/temp/
+backend/uploads/customers/
+apk/
+*.apk
+
+
+# Maxfiy hujjatlar (parollar) repozitoriyga yuklanmaydi
+CREDENTIALS_AND_HANDOVER.md
