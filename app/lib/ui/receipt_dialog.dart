@@ -549,7 +549,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
 </head>
 <body>
   <div style="text-align: center; margin: 0 auto 6px auto;">
-    <img src="data:image/png;base64,${BrandReceiptLogo.base64PngWhite}" style="width: ${is58mm ? '105px' : '135px'}; height: auto; display: block; margin: 0 auto;" alt="${BrandReceiptLogo.alt}" />
+    <img src="data:image/png;base64,${BrandReceiptLogo.base64PngWhite}" style="width: ${is58mm ? '88px' : '112px'}; height: auto; display: block; margin: 0 auto;" alt="${BrandReceiptLogo.alt}" />
   </div>
   <div class="text-center bold" style="font-size: ${is58mm ? '8.5px' : '10px'};">Manzil: $address</div>
   <div class="text-center bold" style="font-size: ${is58mm ? '8.5px' : '10px'};">Tel: $phones</div>
@@ -731,7 +731,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                 pw.Center(
                   child: pw.Image(
                     pw.MemoryImage(BrandReceiptLogo.bytesWhite),
-                    width: is58mm ? 70 : 92,
+                    width: is58mm ? 58 : 76,
                     fit: pw.BoxFit.contain,
                   ),
                 ),
@@ -1668,7 +1668,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                             Center(
                               child: Image.memory(
                                 BrandReceiptLogo.bytes,
-                                width: 140,
+                                width: 118,
                                 fit: BoxFit.contain,
                                 filterQuality: FilterQuality.medium,
                               ),
