@@ -142,29 +142,17 @@ class _LoginScreenState extends State<LoginScreen>
   // ---------------------------------------------------------------------------
 
   Widget _buildHeader() {
-    return Column(
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Image.asset(
-            Brand.appIconAsset,
-            width: 72,
-            height: 72,
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => Container(
-              width: 72,
-              height: 72,
-              decoration: BoxDecoration(
-                color: AppColors.neonLime,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: const Icon(Icons.token_rounded, color: Color(0xFF090D14), size: 36),
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        const Text(
-          Brand.headline,
+    // Namuna Kafel to'liq logotipi (belgi + yozuv)
+    final size = MediaQuery.of(context).size.width < 500 ? 190.0 : 230.0;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: Image.asset(
+        Brand.fullLogoAsset,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => const Text(
+          Brand.upperName,
           style: TextStyle(
             fontSize: 26,
             fontWeight: FontWeight.w900,
@@ -172,17 +160,7 @@ class _LoginScreenState extends State<LoginScreen>
             color: Colors.white,
           ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          Brand.loginSubline,
-          style: TextStyle(
-            fontSize: 12.5,
-            letterSpacing: 1.6,
-            fontWeight: FontWeight.w700,
-            color: AppColors.neonLime.withValues(alpha: 0.9),
-          ),
-        ),
-      ],
+      ),
     );
   }
 
