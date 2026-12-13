@@ -63,6 +63,9 @@ String _cleanAscii(String? text) {
   s = s.replaceAll(RegExp(r'[\u25CF\u25AA]'), '-');
 
   s = s
+      .replaceAll('×', 'x')
+      .replaceAll('Қ', 'Q')
+      .replaceAll('қ', 'q')
       .replaceAll('№', 'No.')
       .replaceAll('²', '2')
       .replaceAll('³', '3')
@@ -168,6 +171,12 @@ class ReceiptDialogTestHelper {
   static Future<Uint8List> buildPdfBytes(SaleResult sale, PdfPageFormat driverFormat) {
     return _ReceiptDialogState().buildPdfBytesForTest(sale, driverFormat);
   }
+
+  static String buildPlainText(SaleResult sale) =>
+      _ReceiptDialogState()._buildPlainText(sale);
+
+  static String buildHtml(SaleResult sale, {bool is58mm = false}) =>
+      _ReceiptDialogState()._buildReceiptHtml(sale, is58mm);
 }
 
 class ReceiptDialog extends StatefulWidget {
@@ -222,8 +231,8 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
     return item.productName;
   }
 
-  String _buildPlainText() {
-    final sale = widget.sale;
+  String _buildPlainText([SaleResult? overrideSale]) {
+    final sale = overrideSale ?? widget.sale;
     final is80 = LocalPrinterStore.getSavedPaperWidth() >= 80;
     final cols = is80 ? 48 : 32;
     final dividerDbl = '=' * cols;
@@ -237,6 +246,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
 
     final sb = StringBuffer();
     sb.writeln(dividerDbl);
+    sb.writeln(center(_cleanAscii(CompanyInfo.name)));
     sb.writeln(center(_cleanAscii(CompanyInfo.businessType)));
     sb.writeln(center(_cleanAscii('Manzil: ${CompanyInfo.address}')));
     for (final phone in CompanyInfo.phones) {
@@ -298,10 +308,6 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
       if (sale.debtDueDate != null) {
         sb.writeln('Nasiya muddati : ${formatDate(sale.debtDueDate!)}');
       }
-    }
-    if (sale.orderDeliveryDate != null) {
-      final typeLbl = sale.orderDeliveryType ?? 'Olib ketish';
-      sb.writeln('Olib ketish    : ${formatDate(sale.orderDeliveryDate!)} ($typeLbl)');
     }
     if (sale.orderDeliveryDate != null) {
       sb.writeln(
@@ -402,16 +408,23 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
     );
   }
 
+  static String _escapeHtml(String input) => input
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+
   String _buildReceiptHtml(SaleResult sale, bool is58mm) {
-    final companyName = _cleanAscii(CompanyInfo.name);
-    final businessType = _cleanAscii(CompanyInfo.businessType);
-    final address = _cleanAscii(CompanyInfo.address);
-    final phones = _cleanAscii(CompanyInfo.phonesInline);
-    final cashier = _cleanAscii(sale.cashierName ?? 'Kassir');
-    final customer = _cleanAscii(sale.customerName?.isNotEmpty == true
+    final companyName = _escapeHtml(_cleanAscii(CompanyInfo.name));
+    final businessType = _escapeHtml(_cleanAscii(CompanyInfo.businessType));
+    final address = _escapeHtml(_cleanAscii(CompanyInfo.address));
+    final phones = _escapeHtml(_cleanAscii(CompanyInfo.phonesInline));
+    final cashier = _escapeHtml(_cleanAscii(sale.cashierName ?? 'Kassir'));
+    final customer = _escapeHtml(_cleanAscii(sale.customerName?.isNotEmpty == true
         ? sale.customerName
-        : 'Chakana xaridor');
-    final customerPhone = _cleanAscii(sale.customerPhone);
+        : 'Chakana xaridor'));
+    final customerPhone = _escapeHtml(_cleanAscii(sale.customerPhone));
     final widthCss = is58mm ? '54mm' : '74mm';
     final pageSize = is58mm ? '58mm auto' : '80mm auto';
     final fontSize = is58mm ? '11px' : '12.5px';
@@ -421,8 +434,8 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
 
     final itemsHtml = StringBuffer();
     for (final item in sale.items) {
-      final name = _cleanAscii(item.productName);
-      final code = _cleanAscii(_productCode(item));
+      final name = _escapeHtml(_cleanAscii(item.productName));
+      final code = _escapeHtml(_cleanAscii(_productCode(item)));
       final codeHtml = code.isNotEmpty
           ? '<br><span style="font-size: 10px; font-weight: 600;">Kod: $code</span>'
           : '';
@@ -448,12 +461,6 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
           <span>${_cleanAscii(money(sale.debt))}</span>
         </div>
         $dueStr
-      ''';
-    }
-    if (sale.orderDeliveryDate != null) {
-      final typeLbl = _cleanAscii(sale.orderDeliveryType ?? 'Olib ketish');
-      debtHtml += '''
-        <div style="font-size: ${is58mm ? '9.5px' : '11px'}; color: #000000; font-weight: bold; margin-top: 2px;">Olib ketish sanasi: ${formatDate(sale.orderDeliveryDate!)} ($typeLbl)</div>
       ''';
     }
     if (sale.orderDeliveryDate != null) {
@@ -524,6 +531,8 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
   <div style="text-align: center; margin: 0 auto 6px auto;">
     <img src="data:image/png;base64,${BrandReceiptLogo.base64PngWhite}" style="width: ${is58mm ? '88px' : '112px'}; height: auto; display: block; margin: 0 auto;" alt="${BrandReceiptLogo.alt}" />
   </div>
+  <div class="text-center bold" style="font-size: $titleSize;">$companyName</div>
+  <div class="text-center bold" style="font-size: ${is58mm ? '8.5px' : '9.5px'};">$businessType</div>
   <div class="text-center bold" style="font-size: ${is58mm ? '8.5px' : '10px'};">Manzil: $address</div>
   <div class="text-center bold" style="font-size: ${is58mm ? '8.5px' : '10px'};">Tel: $phones</div>
 
@@ -946,25 +955,6 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                                 fontSize: is58mm ? 6.5 : 7.5,
                                 color: PdfColors.black)),
                         pw.Text(formatDate(sale.debtDueDate!),
-                            style: pw.TextStyle(
-                                font: fontBold,
-                                fontSize: is58mm ? 6.5 : 7.5,
-                                color: PdfColors.black)),
-                      ],
-                    ),
-                  ],
-                  if (sale.orderDeliveryDate != null) ...[
-                    pw.SizedBox(height: 1),
-                    pw.Row(
-                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                      children: [
-                        pw.Text('Olib ketish sanasi:',
-                            style: pw.TextStyle(
-                                font: fontBold,
-                                fontSize: is58mm ? 6.5 : 7.5,
-                                color: PdfColors.black)),
-                        pw.Text(
-                            '${formatDate(sale.orderDeliveryDate!)} (${_cleanAscii(sale.orderDeliveryType ?? 'Olib ketish')})',
                             style: pw.TextStyle(
                                 font: fontBold,
                                 fontSize: is58mm ? 6.5 : 7.5,
@@ -1908,16 +1898,6 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                                 _receiptRow(
                                   'Nasiya qaytarish sanasi:',
                                   formatDate(sale.debtDueDate!),
-                                  isBold: true,
-                                  fontSize: 12,
-                                  valueColor: Colors.black,
-                                ),
-                              ],
-                              if (sale.orderDeliveryDate != null) ...[
-                                const SizedBox(height: 3),
-                                _receiptRow(
-                                  'Olib ketish sanasi:',
-                                  '${formatDate(sale.orderDeliveryDate!)} (${sale.orderDeliveryType ?? 'Olib ketish'})',
                                   isBold: true,
                                   fontSize: 12,
                                   valueColor: Colors.black,
