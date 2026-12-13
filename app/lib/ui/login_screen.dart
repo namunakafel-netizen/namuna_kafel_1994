@@ -149,7 +149,7 @@ class _LoginScreenState extends State<LoginScreen>
       child: Image.asset(
         Brand.fullLogoAsset,
         width: size,
-        height: size,
+        height: size * 1275 / 1251,
         fit: BoxFit.cover,
         errorBuilder: (_, __, ___) => const Text(
           Brand.upperName,
