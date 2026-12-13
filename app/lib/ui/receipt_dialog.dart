@@ -648,6 +648,47 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
     return _buildReceiptPdfBytes(sale, driverFormat);
   }
 
+  /// Termal printer uchun: chek PDF'ini printer o'lchamida (203 DPI) toza oq-qora
+  /// rasmga aylantirib, shu rasmdan iborat PDF qaytaradi. Shunda printer drayveri
+  /// matnni o'zining ichki shriftlariga almashtirmaydi va harflar to'q chiqadi.
+  Future<Uint8List> _buildRasterReceiptPdf(
+      SaleResult sale, PdfPageFormat driverFormat) async {
+    final vector = await _buildReceiptPdfBytes(sale, driverFormat);
+    try {
+      const dpi = 203.0;
+      final doc = pw.Document();
+      await for (final page in Printing.raster(vector, dpi: dpi)) {
+        final px = Uint8List.fromList(page.pixels);
+        for (var i = 0; i + 3 < px.length; i += 4) {
+          final a = px[i + 3];
+          // Shaffof joy = oq; qolganini yorqinlik bo'yicha qora yoki oqqa ajratamiz
+          final lum = a < 128
+              ? 255
+              : (px[i] * 299 + px[i + 1] * 587 + px[i + 2] * 114) ~/ 1000;
+          final v = lum < 170 ? 0 : 255;
+          px[i] = v;
+          px[i + 1] = v;
+          px[i + 2] = v;
+          px[i + 3] = 255;
+        }
+        final w = page.width * 72.0 / dpi;
+        final h = page.height * 72.0 / dpi;
+        doc.addPage(pw.Page(
+          pageFormat: PdfPageFormat(w, h, marginAll: 0),
+          build: (_) => pw.Image(
+            pw.RawImage(bytes: px, width: page.width, height: page.height),
+            width: w,
+            height: h,
+            fit: pw.BoxFit.fill,
+          ),
+        ));
+      }
+      return await doc.save();
+    } catch (_) {
+      return vector;
+    }
+  }
+
   Future<Uint8List> _buildReceiptPdfBytes(
       SaleResult sale, PdfPageFormat driverFormat) async {
     final doc = pw.Document();
@@ -1233,7 +1274,9 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
             usePrinterSettings: true,
             format: defaultRollFormat,
             dynamicLayout: true,
-            onLayout: (format) => _buildReceiptPdfBytes(sale, format),
+            // Chek printerga tayyor oq-qora rasm bo'lib boradi: drayver shriftni o'z
+            // ichki shriftiga almashtira olmaydi (harflar ustma-ust/buzilib chiqmaydi).
+            onLayout: (format) => _buildRasterReceiptPdf(sale, format),
             name: 'Chek_${sale.id}.pdf',
           );
           if (!success) {
