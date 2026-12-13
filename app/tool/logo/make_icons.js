@@ -1,25 +1,27 @@
 const sharp=require('sharp');const fs=require('fs');const path=require('path');
-const svg=require('./pinwheel.js');const app=process.argv[2];
-const png=(n,o)=>sharp(Buffer.from(svg(n,o))).png().toBuffer();
+const [src,app]=process.argv.slice(2);
 (async()=>{
- fs.writeFileSync(path.join(app,'assets','app_icon.png'),await png(512));
+ const emb=await sharp(src).extract({left:240,top:118,width:820,height:820}).resize(1024,1024).png().toBuffer();
+ const png=(s)=>sharp(emb).resize(s,s).png({compressionLevel:9}).toBuffer();
+ fs.writeFileSync(path.join(app,'assets','app_icon.png'),await sharp(emb).resize(512,512).jpeg({quality:90}).png().toBuffer());
  const sizes=[16,24,32,48,64,128,256];
- const pngs=await Promise.all(sizes.map(s=>png(s)));
+ const pngs=await Promise.all(sizes.map(png));
  const head=Buffer.alloc(6);head.writeUInt16LE(1,2);head.writeUInt16LE(sizes.length,4);
  let off=6+16*sizes.length;const dir=[];
  sizes.forEach((s,i)=>{const e=Buffer.alloc(16);e[0]=s>=256?0:s;e[1]=s>=256?0:s;e.writeUInt16LE(1,4);e.writeUInt16LE(32,6);e.writeUInt32LE(pngs[i].length,8);e.writeUInt32LE(off,12);off+=pngs[i].length;dir.push(e);});
  fs.writeFileSync(path.join(app,'windows','runner','resources','app_icon.ico'),Buffer.concat([head,...dir,...pngs]));
  for(const [d,s] of Object.entries({mdpi:48,hdpi:72,xhdpi:96,xxhdpi:144,xxxhdpi:192})){
   const dp=path.join(app,'android','app','src','main','res','mipmap-'+d);
-  fs.writeFileSync(path.join(dp,'ic_launcher.png'),await png(s,{bg:'#F4F1EC'}));
+  fs.writeFileSync(path.join(dp,'ic_launcher.png'),await png(s));
   const r=s/2;const mask=Buffer.from(`<svg width="${s}" height="${s}"><circle cx="${r}" cy="${r}" r="${r}"/></svg>`);
-  await sharp(await png(s,{bg:'#F4F1EC'})).composite([{input:mask,blend:'dest-in'}]).png().toFile(path.join(dp,'ic_launcher_round.png'));
+  await sharp(await png(s)).composite([{input:mask,blend:'dest-in'}]).png().toFile(path.join(dp,'ic_launcher_round.png'));
  }
  const w=path.join(app,'web');
  fs.writeFileSync(path.join(w,'favicon.png'),await png(32));
  for(const s of [192,512]){
   fs.writeFileSync(path.join(w,'icons',`Icon-${s}.png`),await png(s));
-  fs.writeFileSync(path.join(w,'icons',`Icon-maskable-${s}.png`),await png(s,{bg:'#F4F1EC'}));
+  const inner=Math.round(s*0.82);const ic=await sharp(emb).resize(inner,inner).png().toBuffer();
+  await sharp({create:{width:s,height:s,channels:4,background:'#14120F'}}).composite([{input:ic,gravity:'center'}]).png().toFile(path.join(w,'icons',`Icon-maskable-${s}.png`));
  }
  console.log('ok');
 })();
