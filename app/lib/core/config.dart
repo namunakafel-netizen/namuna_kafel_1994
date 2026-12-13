@@ -17,8 +17,11 @@ class CompanyInfo {
   static const String defaultBusinessType =
       'Kafel va keramogranit savdosi';
   // Namuna Kafel manzili va telefonlari admin tomonidan Sozlamalarda kiritiladi
-  static const String defaultAddress = '';
-  static const List<String> defaultPhones = <String>[];
+  static const String defaultAddress = 'Tinchlik ko‘chasi, 10-uy';
+  static const List<String> defaultPhones = [
+    '+998 (91) 055-56-55',
+    '+998 (90) 155-99-55',
+  ];
 
   static String get name => LocalCompanyStore.getName() ?? defaultName;
   static String get shortName => defaultShortName;

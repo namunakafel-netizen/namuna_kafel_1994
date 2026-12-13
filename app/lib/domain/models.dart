@@ -1253,6 +1253,26 @@ class SaleResult {
     return null;
   }
 
+  static final RegExp _serviceRe =
+      RegExp(r'\[Xizmat\s*\(([^)]*)\):\s*\+?([^\]]+)\]', caseSensitive: false);
+
+  /// Sotuvga qo'shilgan xizmat haqi nomi (masalan, "Kesish") — izohdan olinadi
+  String? get serviceFeeLabel {
+    if (note == null || note!.isEmpty) return null;
+    final m = _serviceRe.firstMatch(note!);
+    final name = m?.group(1)?.trim();
+    if (m == null) return null;
+    return (name == null || name.isEmpty) ? 'Xizmat' : 'Xizmat ($name)';
+  }
+
+  /// Sotuvga qo'shilgan xizmat haqi summasi (matn, masalan "50 000 so'm")
+  String? get serviceFeeText {
+    if (note == null || note!.isEmpty) return null;
+    final m = _serviceRe.firstMatch(note!);
+    final v = m?.group(2)?.trim();
+    return (v == null || v.isEmpty) ? null : v;
+  }
+
   String? get cleanNote {
     if (note == null) return null;
     var cleaned = note!

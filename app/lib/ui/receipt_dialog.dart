@@ -287,6 +287,9 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
       }
     }
     sb.writeln(dividerDbl);
+    if (sale.serviceFeeText != null) {
+      sb.writeln('${sale.serviceFeeLabel}: +${sale.serviceFeeText!}');
+    }
     if (sale.discountText != null) {
       sb.writeln('Chegirma       : -${sale.discountText!}');
     }
@@ -585,6 +588,12 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
 
   <div class="dashed"></div>
 
+  ${sale.serviceFeeText != null ? '''
+  <div class="flex-row bold" style="font-size: ${is58mm ? '10px' : '12px'}; margin-bottom: 2px;">
+    <span>${_cleanAscii(sale.serviceFeeLabel ?? 'Xizmat')}:</span>
+    <span>+${_cleanAscii(sale.serviceFeeText!)}</span>
+  </div>
+  ''' : ''}
   ${sale.discountText != null ? '''
   <div class="flex-row bold" style="font-size: ${is58mm ? '10px' : '12px'}; margin-bottom: 2px;">
     <span>Chegirma:</span>
@@ -704,10 +713,10 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
       paymentLabel = 'Naqd';
     }
 
-    final double fontSizeBase = is58mm ? 6.5 : 8.0;
-    final double fontSizeHeader = is58mm ? 8.5 : 11.0;
-    final double colQtyWidth = is58mm ? 26 : 34;
-    final double colSumWidth = is58mm ? 54 : 72;
+    final double fontSizeBase = is58mm ? 7.2 : 9.2;
+    final double fontSizeHeader = is58mm ? 9.5 : 12.5;
+    final double colQtyWidth = is58mm ? 28 : 38;
+    final double colSumWidth = is58mm ? 58 : 80;
 
     doc.addPage(
       pw.Page(
@@ -754,7 +763,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                   _cleanAscii(CompanyInfo.businessType),
                   style: pw.TextStyle(
                     font: font,
-                    fontSize: is58mm ? 6.0 : 7.2,
+                    fontSize: is58mm ? 6.7 : 8.4,
                     color: PdfColors.black,
                   ),
                   textAlign: pw.TextAlign.center,
@@ -762,12 +771,12 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                 pw.SizedBox(height: 1),
                 pw.Text(
                   _cleanAscii('Manzil: ${CompanyInfo.address}'),
-                  style: pw.TextStyle(font: font, fontSize: is58mm ? 6.2 : 7.5),
+                  style: pw.TextStyle(font: font, fontSize: is58mm ? 6.9 : 8.8),
                   textAlign: pw.TextAlign.center,
                 ),
                 pw.Text(
                   _cleanAscii('Tel: ${CompanyInfo.phonesInline}'),
-                  style: pw.TextStyle(font: font, fontSize: is58mm ? 6.2 : 7.5),
+                  style: pw.TextStyle(font: font, fontSize: is58mm ? 6.9 : 8.8),
                   textAlign: pw.TextAlign.center,
                 ),
                 pw.SizedBox(height: 3),
@@ -872,7 +881,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                                   _cleanAscii('Kod: ${_productCode(item)}'),
                                   style: pw.TextStyle(
                                     font: fontBold,
-                                    fontSize: is58mm ? 5.8 : 7.0,
+                                    fontSize: is58mm ? 6.5 : 8.2,
                                     color: PdfColors.black,
                                   ),
                                 ),
@@ -880,7 +889,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                                 _cleanAscii('${money(item.unitPrice)} / birlik'),
                                 style: pw.TextStyle(
                                   font: font,
-                                  fontSize: is58mm ? 5.6 : 6.8,
+                                  fontSize: is58mm ? 6.3 : 8.0,
                                   color: PdfColors.black,
                                 ),
                               ),
@@ -912,14 +921,28 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                 pw.SizedBox(height: 3),
 
                 // 8. Chegirma va JAMI summasi
+                if (sale.serviceFeeText != null) ...[
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [
+                      pw.Expanded(
+                        child: pw.Text(_cleanAscii('${sale.serviceFeeLabel ?? 'Xizmat'}:'),
+                            style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 8.7 : 10.4)),
+                      ),
+                      pw.Text('+${_cleanAscii(sale.serviceFeeText!)}',
+                          style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 8.7 : 10.4)),
+                    ],
+                  ),
+                  pw.SizedBox(height: 2),
+                ],
                 if (sale.discountText != null) ...[
                   pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                     children: [
                       pw.Text('Chegirma:',
-                          style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 7.5 : 8.8)),
+                          style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 8.0 : 9.3)),
                       pw.Text('-${_cleanAscii(sale.discountText!)}',
-                          style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 7.5 : 8.8)),
+                          style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 8.0 : 9.3)),
                     ],
                   ),
                   pw.SizedBox(height: 2),
@@ -928,9 +951,9 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
                     pw.Text('JAMI:',
-                        style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 9.5 : 11.5)),
+                        style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 10.1 : 12.2)),
                     pw.Text(_cleanAscii(money(sale.total)),
-                        style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 9.5 : 11.5)),
+                        style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 10.1 : 12.2)),
                   ],
                 ),
 
@@ -941,9 +964,9 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                     children: [
                       pw.Text('USD (\$):',
-                          style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 7.5 : 8.8)),
+                          style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 8.0 : 9.3)),
                       pw.Text(_cleanAscii(moneyUsd(sale.total / sale.currencyRate!)),
-                          style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 7.5 : 8.8)),
+                          style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 8.0 : 9.3)),
                     ],
                   ),
                   pw.SizedBox(height: 1),
@@ -951,9 +974,9 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                     children: [
                       pw.Text('Kurs (\$1 =):',
-                          style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 6.5 : 7.8)),
+                          style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 7.3 : 9.1)),
                       pw.Text(_cleanAscii(money(sale.currencyRate!)),
-                          style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 6.5 : 7.8)),
+                          style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 7.3 : 9.1)),
                     ],
                   ),
                 ],
@@ -964,9 +987,9 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
                     pw.Text("To'landi:",
-                        style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 7.5 : 8.8)),
+                        style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 8.0 : 9.3)),
                     pw.Text(_cleanAscii(money(sale.paid)),
-                        style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 7.5 : 8.8)),
+                        style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 8.0 : 9.3)),
                   ],
                 ),
                 if (sale.debt > 0.005) ...[
@@ -977,12 +1000,12 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                       pw.Text('Qarz (Nasiya):',
                           style: pw.TextStyle(
                               font: fontBold,
-                              fontSize: is58mm ? 7.5 : 8.8,
+                              fontSize: is58mm ? 8.0 : 9.3,
                               color: PdfColors.black)),
                       pw.Text(_cleanAscii(money(sale.debt)),
                           style: pw.TextStyle(
                               font: fontBold,
-                              fontSize: is58mm ? 7.5 : 8.8,
+                              fontSize: is58mm ? 8.0 : 9.3,
                               color: PdfColors.black)),
                     ],
                   ),
@@ -994,12 +1017,12 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                         pw.Text('Nasiya qaytarish sanasi:',
                             style: pw.TextStyle(
                                 font: fontBold,
-                                fontSize: is58mm ? 6.5 : 7.5,
+                                fontSize: is58mm ? 7.3 : 8.8,
                                 color: PdfColors.black)),
                         pw.Text(formatDate(sale.debtDueDate!),
                             style: pw.TextStyle(
                                 font: fontBold,
-                                fontSize: is58mm ? 6.5 : 7.5,
+                                fontSize: is58mm ? 7.3 : 8.8,
                                 color: PdfColors.black)),
                       ],
                     ),
@@ -1012,13 +1035,13 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                         pw.Text('Olib ketish sanasi:',
                             style: pw.TextStyle(
                                 font: fontBold,
-                                fontSize: is58mm ? 6.5 : 7.5,
+                                fontSize: is58mm ? 7.3 : 8.8,
                                 color: PdfColors.black)),
                         pw.Text(
                             '${formatDate(sale.orderDeliveryDate!)} (${_cleanAscii(sale.orderDeliveryType ?? 'Olib ketish')})',
                             style: pw.TextStyle(
                                 font: fontBold,
-                                fontSize: is58mm ? 6.5 : 7.5,
+                                fontSize: is58mm ? 7.3 : 8.8,
                                 color: PdfColors.black)),
                       ],
                     ),
@@ -1035,12 +1058,12 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                               : 'Olib ketish sanasi:',
                           style: pw.TextStyle(
                               font: fontBold,
-                              fontSize: is58mm ? 6.5 : 7.5,
+                              fontSize: is58mm ? 7.3 : 8.8,
                               color: PdfColors.black)),
                       pw.Text(formatDate(sale.orderDeliveryDate!),
                           style: pw.TextStyle(
                               font: fontBold,
-                              fontSize: is58mm ? 6.5 : 7.5,
+                              fontSize: is58mm ? 7.3 : 8.8,
                               color: PdfColors.black)),
                     ],
                   ),
@@ -1059,7 +1082,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                       pw.Text(
                         _cleanAscii(
                             'Qaytarish muddati: ${sale.returnDays} kun (${formatDate(sale.returnDeadline)} gacha)'),
-                        style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 6.2 : 7.5),
+                        style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 6.9 : 8.8),
                         textAlign: pw.TextAlign.center,
                       ),
                       pw.SizedBox(height: 1),
@@ -1067,7 +1090,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                         _cleanAscii('(Mahsulot butun va chek taqdim etilganda)'),
                         style: pw.TextStyle(
                             font: fontBold,
-                            fontSize: is58mm ? 5.5 : 6.5,
+                            fontSize: is58mm ? 6.2 : 7.6,
                             color: PdfColors.black),
                         textAlign: pw.TextAlign.center,
                       ),
@@ -1076,7 +1099,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                         _cleanAscii('(Kesilgan va ishlov berilgan mahsulotlar qaytarib olinmaydi)'),
                         style: pw.TextStyle(
                             font: fontBold,
-                            fontSize: is58mm ? 5.2 : 6.3,
+                            fontSize: is58mm ? 5.8 : 7.4,
                             color: PdfColors.black),
                         textAlign: pw.TextAlign.center,
                       ),
@@ -1099,7 +1122,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
 
                 // 13. Xaridingiz uchun tashakkur yozuvi
                 pw.Text('Xaridingiz uchun tashakkur!',
-                    style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 7 : 8.5),
+                    style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 7.8 : 9.0),
                     textAlign: pw.TextAlign.center),
 
                 // Kesish pichog'i uchun bo'sh joy
@@ -1875,6 +1898,16 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                             const SizedBox(height: 10),
 
                             // Totals
+                            if (sale.serviceFeeText != null) ...[
+                              _receiptRow(
+                                '${sale.serviceFeeLabel ?? 'Xizmat'}:',
+                                '+${sale.serviceFeeText!}',
+                                isBold: true,
+                                fontSize: 13,
+                                valueColor: Colors.black,
+                              ),
+                              const SizedBox(height: 3),
+                            ],
                             if (sale.discountText != null) ...[
                               _receiptRow(
                                 'Chegirma:',

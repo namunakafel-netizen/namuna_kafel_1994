@@ -15,20 +15,20 @@ router = APIRouter(prefix="/settings", tags=["settings"])
 DEFAULT_COMPANY_INFO = {
     "name": os.getenv("COMPANY_NAME", "NAMUNA KAFEL"),
     "business_type": os.getenv("COMPANY_BUSINESS_TYPE", "Kafel va keramogranit savdosi"),
-    "address": os.getenv("COMPANY_ADDRESS", ""),
+    "address": os.getenv("COMPANY_ADDRESS", "Tinchlik ko‘chasi, 10-uy"),
     "phones": (
         [p.strip() for p in os.environ["COMPANY_PHONES"].split(",") if p.strip()]
         if "COMPANY_PHONES" in os.environ
-        else []
+        else ["+998 (91) 055-56-55", "+998 (90) 155-99-55"]
     ),
 }
 
 
 class CompanyInfoIn(BaseModel):
     name: str = "NAMUNA KAFEL"
-    address: str = ""
+    address: str = "Tinchlik ko‘chasi, 10-uy"
     business_type: str = "Kafel va keramogranit savdosi"
-    phones: list[str] = []
+    phones: list[str] = ["+998 (91) 055-56-55", "+998 (90) 155-99-55"]
 
 
 SERVICE_PRICES_KEY = "stone_service_prices"
