@@ -12,19 +12,13 @@ class AppConfig {
 
 /// Korxona rekvizitlari va aloqa ma'lumotlari (foydalanuvchi tomonidan tahrirlanadigan).
 class CompanyInfo {
-  static const String defaultName = Brand.isKafel ? 'NAMUNA KAFEL' : 'NTJ — NAMUNA TOSH JILO';
-  static const String defaultShortName = Brand.isKafel ? 'Namuna Kafel' : 'Namuna Tosh Jilo';
+  static const String defaultName = 'NAMUNA KAFEL';
+  static const String defaultShortName = 'Namuna Kafel';
   static const String defaultBusinessType =
-      Brand.isKafel ? 'Kafel va keramogranit savdosi' : 'Tabiiy tosh va granit markazi';
+      'Kafel va keramogranit savdosi';
   // Namuna Kafel manzili va telefonlari admin tomonidan Sozlamalarda kiritiladi
-  static const String defaultAddress = Brand.isKafel ? '' : 'Namuna MFY, Sokin ko‘cha, 11-uy';
-  static const List<String> defaultPhones = Brand.isKafel
-      ? <String>[]
-      : [
-          '+998 (90) 588-66-99',
-          '+998 (50) 588-66-99',
-          '+998 (50) 700-06-06',
-        ];
+  static const String defaultAddress = '';
+  static const List<String> defaultPhones = <String>[];
 
   static String get name => LocalCompanyStore.getName() ?? defaultName;
   static String get shortName => defaultShortName;

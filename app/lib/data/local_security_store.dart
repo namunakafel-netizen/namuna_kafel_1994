@@ -8,7 +8,7 @@ import '../core/brand.dart';
 /// Xodimlar ilova qulfi (PIN-kod) ma'lumotlarini lokal xotirada saqlash.
 /// Android, Windows va Vebda doimiy va ishonchli saqlanadi.
 class LocalSecurityStore {
-  static const String _prefKey = 'stonex_erp_security_v3';
+  static const String _prefKey = 'namuna_kafel_security_v1';
 
   static File? _getDesktopFile() {
     if (kIsWeb) return null;

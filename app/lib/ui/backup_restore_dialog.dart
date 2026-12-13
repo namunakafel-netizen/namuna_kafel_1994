@@ -53,7 +53,7 @@ class _BackupRestoreDialogState extends State<BackupRestoreDialog> {
 
       final now = DateTime.now();
       final defaultName =
-          'stonex_backup_${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}.sql';
+          'kafel_backup_${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}.sql';
 
       final bytes = res.bodyBytes;
 
@@ -119,7 +119,7 @@ class _BackupRestoreDialogState extends State<BackupRestoreDialog> {
 
       final now = DateTime.now();
       final defaultName =
-          'stonex_excel_data_${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}.zip';
+          'kafel_excel_data_${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}.zip';
 
       final bytes = res.bodyBytes;
 

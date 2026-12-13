@@ -4,22 +4,22 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:provider/provider.dart';
 
-import 'package:stonex_erp/data/mock_repositories.dart';
+import 'package:namuna_kafel_erp/data/mock_repositories.dart';
 
-import 'package:stonex_erp/data/repositories.dart';
+import 'package:namuna_kafel_erp/data/repositories.dart';
 
-import 'package:stonex_erp/domain/models.dart';
+import 'package:namuna_kafel_erp/domain/models.dart';
 
-import 'package:stonex_erp/state/auth_controller.dart';
+import 'package:namuna_kafel_erp/state/auth_controller.dart';
 
-import 'package:stonex_erp/state/cart_controller.dart';
+import 'package:namuna_kafel_erp/state/cart_controller.dart';
 
-import 'package:stonex_erp/state/currency_controller.dart';
+import 'package:namuna_kafel_erp/state/currency_controller.dart';
 
-import 'package:stonex_erp/state/theme_controller.dart';
+import 'package:namuna_kafel_erp/state/theme_controller.dart';
 
-import 'package:stonex_erp/ui/stone_services_dialog.dart';
-import 'package:stonex_erp/ui/production_screen.dart';
+import 'package:namuna_kafel_erp/ui/stone_services_dialog.dart';
+import 'package:namuna_kafel_erp/ui/production_screen.dart';
 
 
 

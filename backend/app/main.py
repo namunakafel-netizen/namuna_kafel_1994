@@ -62,7 +62,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="NTM ERP API",
+    title="Namuna Kafel API",
     version="0.1.0",
     lifespan=lifespan,
     docs_url=None,
@@ -91,7 +91,7 @@ for r in (auth, users, products, stock, customers, sales, production, finance, n
 @app.get("/")
 def root():
     return {
-        "title": "NTM ERP API (Namuna Tosh Markazi)",
+        "title": "Namuna Kafel API",
         "status": "online",
         "docs": "/docs",
         "ping": "/ping",

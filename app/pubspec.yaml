@@ -1,5 +1,5 @@
-name: stonex_erp
-description: NTJ — Namuna Tosh Jilo ishlab chiqarish va savdo tizimi
+name: namuna_kafel_erp
+description: Namuna Kafel — kafel va keramogranit savdo tizimi
 publish_to: "none"
 version: 0.1.0+2
 
@@ -37,6 +37,5 @@ flutter:
   assets:
     - assets/videos/
     - assets/app_icon.png
-    - assets/app_icon_kafel.png
     - assets/icons/
 

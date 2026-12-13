@@ -9,7 +9,7 @@ import '../core/brand.dart';
 /// Foydalanuvchi sessiyasini lokal xotirada saqlash.
 /// Android, Windows va Vebda bir marta kirilgach qaytib login so'ramaydi.
 class LocalSessionStore {
-  static const String _prefKey = 'stonex_erp_session_v3';
+  static const String _prefKey = 'namuna_kafel_session_v1';
 
   static File? _getDesktopFile() {
     if (kIsWeb) return null;

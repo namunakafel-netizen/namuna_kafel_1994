@@ -1191,10 +1191,10 @@ class _UsersScreenState extends State<UsersScreen> {
                             visualDensity: VisualDensity.compact,
                           ),
 
-                          // Markaziy interaktiv sana (Stonex Custom Kalendar)
+                          // Markaziy interaktiv sana (maxsus kalendar)
                           InkWell(
                             onTap: () async {
-                              final picked = await StonexDatePickerDialog.show(
+                              final picked = await KafelDatePickerDialog.show(
                                 context: context,
                                 initialDate: _selectedDate,
                               );

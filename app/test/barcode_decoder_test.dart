@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:stonex_erp/core/barcode_decoder.dart';
+import 'package:namuna_kafel_erp/core/barcode_decoder.dart';
 
 img.Image createEan13Image(String code, {int moduleWidth = 3, bool reverse = false}) {
   const lPatterns = [

@@ -12,34 +12,23 @@ from .. import models as m
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
-_NTJ_PHONES = [
-    "+998 (90) 588-66-99",
-    "+998 (50) 588-66-99",
-    "+998 (50) 700-06-06",
-]
-
-# Ikkinchi brend (masalan, Namuna Kafel) o'z serverida shu env qiymatlar bilan ishga tushadi.
 DEFAULT_COMPANY_INFO = {
-    "name": os.getenv("COMPANY_NAME", "NTJ — NAMUNA TOSH JILO"),
-    "business_type": os.getenv("COMPANY_BUSINESS_TYPE", "Tabiiy tosh va granit markazi"),
-    "address": os.getenv("COMPANY_ADDRESS", "Namuna MFY, Sokin ko‘cha, 11-uy"),
+    "name": os.getenv("COMPANY_NAME", "NAMUNA KAFEL"),
+    "business_type": os.getenv("COMPANY_BUSINESS_TYPE", "Kafel va keramogranit savdosi"),
+    "address": os.getenv("COMPANY_ADDRESS", ""),
     "phones": (
         [p.strip() for p in os.environ["COMPANY_PHONES"].split(",") if p.strip()]
         if "COMPANY_PHONES" in os.environ
-        else list(_NTJ_PHONES)
+        else []
     ),
 }
 
 
 class CompanyInfoIn(BaseModel):
-    name: str = "NTJ — NAMUNA TOSH JILO"
-    address: str = "Namuna MFY, Sokin ko‘cha, 11-uy"
-    business_type: str = "Tabiiy tosh va granit markazi"
-    phones: list[str] = [
-        "+998 (90) 588-66-99",
-        "+998 (50) 588-66-99",
-        "+998 (50) 700-06-06",
-    ]
+    name: str = "NAMUNA KAFEL"
+    address: str = ""
+    business_type: str = "Kafel va keramogranit savdosi"
+    phones: list[str] = []
 
 
 SERVICE_PRICES_KEY = "stone_service_prices"

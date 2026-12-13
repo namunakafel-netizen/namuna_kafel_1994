@@ -428,15 +428,15 @@ class StoneColorBadge extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Stonex ERP Maxsus Zamonaviy Sana Tanlash Dialogi (StonexDatePickerDialog)
+// Namuna Kafel maxsus Zamonaviy Sana Tanlash Dialogi (KafelDatePickerDialog)
 // ---------------------------------------------------------------------------
 
-class StonexDatePickerDialog extends StatefulWidget {
+class KafelDatePickerDialog extends StatefulWidget {
   final DateTime initialDate;
   final DateTime firstDate;
   final DateTime lastDate;
 
-  const StonexDatePickerDialog({
+  const KafelDatePickerDialog({
     super.key,
     required this.initialDate,
     required this.firstDate,
@@ -452,7 +452,7 @@ class StonexDatePickerDialog extends StatefulWidget {
     return showDialog<DateTime>(
       context: context,
       barrierDismissible: true,
-      builder: (_) => StonexDatePickerDialog(
+      builder: (_) => KafelDatePickerDialog(
         initialDate: initialDate,
         firstDate: firstDate ?? DateTime(2020),
         lastDate: lastDate ?? DateTime(2030),
@@ -461,10 +461,10 @@ class StonexDatePickerDialog extends StatefulWidget {
   }
 
   @override
-  State<StonexDatePickerDialog> createState() => _StonexDatePickerDialogState();
+  State<KafelDatePickerDialog> createState() => _KafelDatePickerDialogState();
 }
 
-class _StonexDatePickerDialogState extends State<StonexDatePickerDialog> {
+class _KafelDatePickerDialogState extends State<KafelDatePickerDialog> {
   late DateTime _selected;
   late DateTime _viewMonth;
 

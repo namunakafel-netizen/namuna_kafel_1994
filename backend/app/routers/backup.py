@@ -124,7 +124,7 @@ def export_sql_backup(
     """Barcha jadvallar va ma'lumotlarni to'liq SQL dump fayl sifatida yuklab olish."""
     try:
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        filename = f"stonex_backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.sql"
+        filename = f"kafel_backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.sql"
 
         bind = db.get_bind()
         dialect = bind.dialect.name.lower()
@@ -134,7 +134,7 @@ def export_sql_backup(
 
         out = io.StringIO()
         out.write(f"-- ========================================================\n")
-        out.write(f"-- STONEX ERP (NTJ - NAMUNA TOSH JILO) TO'LIQ ZAXIRA NUSXASI\n")
+        out.write(f"-- NAMUNA KAFEL ERP TO'LIQ ZAXIRA NUSXASI\n")
         out.write(f"-- Yaratilgan vaqt: {now_str}\n")
         out.write(f"-- Dialekt: {dialect.upper()}\n")
         out.write(f"-- Tizim versiyasi: 0.1.0\n")
@@ -246,7 +246,7 @@ def export_excel_csv_backup(
                 zip_file.writestr(f"{table_name}.csv", csv_buffer.getvalue().encode("utf-8-sig"))
 
         zip_buffer.seek(0)
-        filename = f"stonex_excel_data_{now_str}.zip"
+        filename = f"kafel_excel_data_{now_str}.zip"
         return StreamingResponse(
             zip_buffer,
             media_type="application/zip",

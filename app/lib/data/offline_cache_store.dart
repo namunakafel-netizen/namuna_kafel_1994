@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'local_storage_service.dart';
 import '../core/brand.dart';
 
-/// Stonex ERP Oflayn Kesh va Ma'lumotlar ombori.
+/// Namuna Kafel Oflayn Kesh va Ma'lumotlar ombori.
 /// Android, Windows va Vebda ma'lumotlar xotirada doimiy saqlanadi.
 class OfflineCacheStore {
   static Directory? _getCacheDir() {
@@ -32,7 +32,7 @@ class OfflineCacheStore {
 
   static String? _readString(String filename) {
     try {
-      final key = 'stonex_cache_$filename';
+      final key = 'kafel_cache_$filename';
       final val = LocalStorageService.getString(key);
       if (val != null && val.trim().isNotEmpty) return val;
       final f = _getFile(filename);
@@ -49,7 +49,7 @@ class OfflineCacheStore {
 
   static void _writeString(String filename, String content) {
     try {
-      final key = 'stonex_cache_$filename';
+      final key = 'kafel_cache_$filename';
       LocalStorageService.setString(key, content);
       final f = _getFile(filename);
       if (f != null) {

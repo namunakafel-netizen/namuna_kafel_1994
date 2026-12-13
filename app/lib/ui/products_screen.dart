@@ -2718,7 +2718,7 @@ class _ProductDialogState extends State<ProductDialog> {
                         ),
                         const SizedBox(width: 4),
                         const Text(
-                          'NTM ERP',
+                          'NAMUNA KAFEL',
                           style: TextStyle(
                             fontSize: 9.5,
                             fontWeight: FontWeight.w900,
@@ -3649,7 +3649,7 @@ class _ProductQrLabelDialogState extends State<ProductQrLabelDialog> {
                     children: [
                       // Kompaniya brendi (Stiker boshidagi yozuv)
                       const Text(
-                        'NTM MARBLE',
+                        'NAMUNA KAFEL',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w900,

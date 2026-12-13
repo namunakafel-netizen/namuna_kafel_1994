@@ -596,7 +596,7 @@ def export_transactions_csv(
 
     # UTF-8 with BOM (\ufeff) allows Microsoft Excel to open without UTF-8 encoding problems
     csv_content = "\ufeff" + "\r\n".join(lines)
-    filename = f"Stonex_Moliya_{datetime.now().strftime('%Y_%m_%d')}.csv"
+    filename = f"Kafel_Moliya_{datetime.now().strftime('%Y_%m_%d')}.csv"
 
     return Response(
         content=csv_content,
@@ -623,7 +623,7 @@ def get_currency_rate():
     try:
         req = urllib.request.Request(
             "https://cbu.uz/uz/arkhiv-kursov-valyut/json/",
-            headers={"User-Agent": "StonexERP/1.0"}
+            headers={"User-Agent": "NamunaKafelERP/1.0"}
         )
         with urllib.request.urlopen(req, timeout=4) as resp:
             data = json.loads(resp.read().decode("utf-8"))

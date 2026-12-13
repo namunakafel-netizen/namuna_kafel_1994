@@ -5,10 +5,10 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <application
-        android:label="${appLabel}"
+        android:label="Namuna Kafel"
         android:name="${applicationName}"
-        android:icon="${appIcon}"
-        android:roundIcon="${appRoundIcon}"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"

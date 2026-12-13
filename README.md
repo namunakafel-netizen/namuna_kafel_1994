@@ -10,7 +10,7 @@ NTJ (stonex_erp) loyihasidan ajratilgan alohida nusxa: o'z serveri va bazasi bil
 
 ## Yig'ish
     cd app
-    powershell -ExecutionPolicy Bypass -File build_kafel.ps1 -ApiUrl https://<kafel-server>.onrender.com
+    powershell -ExecutionPolicy Bypass -File build.ps1 -ApiUrl https://<kafel-server>.onrender.com
 
 ## Tuzilma
 - app/      — Flutter ilova (Windows, Android, Web)

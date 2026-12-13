@@ -2,12 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:stonex_erp/data/local_security_store.dart';
-import 'package:stonex_erp/data/local_storage_service.dart';
-import 'package:stonex_erp/data/work_state_store.dart';
-import 'package:stonex_erp/domain/models.dart';
-import 'package:stonex_erp/state/app_lock_controller.dart';
-import 'package:stonex_erp/ui/pin_lock_screen.dart';
+import 'package:namuna_kafel_erp/data/local_security_store.dart';
+import 'package:namuna_kafel_erp/data/local_storage_service.dart';
+import 'package:namuna_kafel_erp/data/work_state_store.dart';
+import 'package:namuna_kafel_erp/domain/models.dart';
+import 'package:namuna_kafel_erp/state/app_lock_controller.dart';
+import 'package:namuna_kafel_erp/ui/pin_lock_screen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

@@ -26,7 +26,7 @@ void main() async {
   );
   _syncCompanyInfo();
   final repos = buildRepositories();
-  runApp(StonexApp(repos: repos));
+  runApp(KafelApp(repos: repos));
 }
 
 Future<void> _syncCompanyInfo() async {
@@ -47,8 +47,8 @@ Future<void> _syncCompanyInfo() async {
   } catch (_) {}
 }
 
-class StonexApp extends StatelessWidget {
-  const StonexApp({super.key, required this.repos});
+class KafelApp extends StatelessWidget {
+  const KafelApp({super.key, required this.repos});
   final AppRepositories repos;
 
   @override

@@ -2,8 +2,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdf/pdf.dart';
-import 'package:stonex_erp/domain/models.dart';
-import 'package:stonex_erp/ui/receipt_dialog.dart';
+import 'package:namuna_kafel_erp/domain/models.dart';
+import 'package:namuna_kafel_erp/ui/receipt_dialog.dart';
 
 void main() {
   group('Xprinter XP-80 va drayver parametrlari asosida chek chop etish testi', () {

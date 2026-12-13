@@ -13,10 +13,40 @@ from app import seed  # noqa: E402
 from app.main import app  # noqa: E402
 
 
+def _add_test_products():
+    """Kafel bazasi bo'sh boshlanadi: testlar uchun mahsulotlarni shu yerda yaratamiz."""
+    from decimal import Decimal
+    from sqlalchemy import select
+    from app import models as m
+    from app.database import SessionLocal
+    from app.services.stock import add_movement
+    rows = [  # nomi, birlik, dona_m2, narx, tannarx, qoldiq, kategoriya, sort
+        ("Angola", "m2", "0.25", 180000, 120000, 200, "Marmar", "sort 1"),
+        ("Miramir", "m2", "0.25", 170000, 110000, 150, "Marmar", "sort 1"),
+        ("Tan Brown", "m2", "0.25", 190000, 130000, 120, "Marmar", "sort 1"),
+        ("Metalogranit", "m2", None, 150000, 95000, 80, "Kerama granit", "sort 1"),
+        ("Kley", "dona", None, 45000, 30000, 100, "Qo‘shimcha", None),
+        ("Sim", "m", None, 12000, 7000, 500, "Xomashyo", None),
+        ("Disk", "dona", None, 250000, 170000, 30, "Qo‘shimcha", None),
+    ]
+    with SessionLocal() as db:
+        for name, unit, dona, price, cost, stock, cat, s_val in rows:
+            if db.scalar(select(m.Product).where(m.Product.name == name)):
+                continue
+            p = m.Product(name=name, unit=unit, dona_m2=Decimal(dona) if dona else None,
+                          price=price, cost_price=cost, category=cat, sort=s_val)
+            db.add(p)
+            db.flush()
+            add_movement(db, product_id=p.id, qty_delta=stock, kind=m.MV_OPENING,
+                         note="Boshlang'ich qoldiq")
+        db.commit()
+
+
 class ApiTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         seed.main()
+        _add_test_products()
         cls.c = TestClient(app)
         r = cls.c.post("/auth/login", json={"username": "admin", "password": "admin-test-123"})
         cls.h = {"Authorization": f"Bearer {r.json()['access_token']}"}

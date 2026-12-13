@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:stonex_erp/core/format.dart';
-import 'package:stonex_erp/core/units.dart';
-import 'package:stonex_erp/data/mock_repositories.dart';
-import 'package:stonex_erp/domain/models.dart';
-import 'package:stonex_erp/state/cart_controller.dart';
-import 'package:stonex_erp/state/currency_controller.dart';
+import 'package:namuna_kafel_erp/core/format.dart';
+import 'package:namuna_kafel_erp/core/units.dart';
+import 'package:namuna_kafel_erp/data/mock_repositories.dart';
+import 'package:namuna_kafel_erp/domain/models.dart';
+import 'package:namuna_kafel_erp/state/cart_controller.dart';
+import 'package:namuna_kafel_erp/state/currency_controller.dart';
 
 void main() {
   test('1 dona = 0.25 m2 faqat tosh uchun', () {

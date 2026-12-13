@@ -4,45 +4,45 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:provider/provider.dart';
 
-import 'package:stonex_erp/data/mock_repositories.dart';
+import 'package:namuna_kafel_erp/data/mock_repositories.dart';
 
-import 'package:stonex_erp/data/repositories.dart';
+import 'package:namuna_kafel_erp/data/repositories.dart';
 
-import 'package:stonex_erp/domain/models.dart';
+import 'package:namuna_kafel_erp/domain/models.dart';
 
-import 'package:stonex_erp/main.dart';
+import 'package:namuna_kafel_erp/main.dart';
 
-import 'package:stonex_erp/state/auth_controller.dart';
+import 'package:namuna_kafel_erp/state/auth_controller.dart';
 
-import 'package:stonex_erp/state/cart_controller.dart';
+import 'package:namuna_kafel_erp/state/cart_controller.dart';
 
-import 'package:stonex_erp/state/currency_controller.dart';
+import 'package:namuna_kafel_erp/state/currency_controller.dart';
 
-import 'package:stonex_erp/ui/finance_screen.dart';
-import 'package:stonex_erp/ui/home_shell.dart';
+import 'package:namuna_kafel_erp/ui/finance_screen.dart';
+import 'package:namuna_kafel_erp/ui/home_shell.dart';
 
-import 'package:stonex_erp/ui/production_screen.dart';
+import 'package:namuna_kafel_erp/ui/production_screen.dart';
 
-import 'package:stonex_erp/ui/dashboard_screen.dart';
+import 'package:namuna_kafel_erp/ui/dashboard_screen.dart';
 
-import 'package:stonex_erp/ui/products_screen.dart';
+import 'package:namuna_kafel_erp/ui/products_screen.dart';
 
-import 'package:stonex_erp/ui/pos_screen.dart';
+import 'package:namuna_kafel_erp/ui/pos_screen.dart';
 
-import 'package:stonex_erp/ui/customers_screen.dart';
+import 'package:namuna_kafel_erp/ui/customers_screen.dart';
 
-import 'package:stonex_erp/ui/purchases_screen.dart';
+import 'package:namuna_kafel_erp/ui/purchases_screen.dart';
 
-import 'package:stonex_erp/ui/debts_screen.dart';
+import 'package:namuna_kafel_erp/ui/debts_screen.dart';
 
-import 'package:stonex_erp/ui/orders_screen.dart';
+import 'package:namuna_kafel_erp/ui/orders_screen.dart';
 
-import 'package:stonex_erp/ui/receipt_dialog.dart';
-import 'package:stonex_erp/ui/users_screen.dart';
+import 'package:namuna_kafel_erp/ui/receipt_dialog.dart';
+import 'package:namuna_kafel_erp/ui/users_screen.dart';
 
-import 'package:stonex_erp/ui/sales_history_screen.dart';
+import 'package:namuna_kafel_erp/ui/sales_history_screen.dart';
 
-import 'package:stonex_erp/state/theme_controller.dart';
+import 'package:namuna_kafel_erp/state/theme_controller.dart';
 
 
 
@@ -100,7 +100,7 @@ void main() {
 
 
 
-    await tester.pumpWidget(StonexApp(repos: repos));
+    await tester.pumpWidget(KafelApp(repos: repos));
 
     await tester.pump();
 
@@ -108,7 +108,7 @@ void main() {
 
 
 
-    expect(find.text('NTJ'), findsWidgets);
+    expect(find.text('NAMUNA'), findsWidgets);
 
     expect(find.text('Tizimga kirish'), findsWidgets);
 
@@ -482,7 +482,7 @@ void main() {
 
     expect(find.text('Mahsulot QR Yorlig‘i'), findsOneWidget);
 
-    expect(find.text('NTM MARBLE'), findsOneWidget);
+    expect(find.text('NAMUNA KAFEL'), findsWidgets);
 
 
 
@@ -1167,7 +1167,7 @@ void main() {
 
     final search = find.byType(TextField).first;
 
-    await tester.enterText(search, 'STONEX-CHEK-#95-1800000UZS');
+    await tester.enterText(search, 'KAFEL-CHEK-#95-1800000UZS');
 
     await tester.testTextInput.receiveAction(TextInputAction.done);
 

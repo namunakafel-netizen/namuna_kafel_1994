@@ -873,7 +873,7 @@ class ApiNotificationRepository implements NotificationRepository {
     AppNotification(
       id: 5,
       title: 'Tizim ma’lumoti',
-      message: 'STONEX ERP tizimi barcha xodimlar va modullar uchun faol holatda.',
+      message: 'Namuna Kafel tizimi barcha xodimlar va modullar uchun faol holatda.',
       kind: 'system',
       isRead: false,
       createdAt: DateTime.now().subtract(const Duration(days: 1)),

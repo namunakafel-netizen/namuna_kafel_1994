@@ -1,11 +1,11 @@
 {
-    "name": "stonex_erp",
-    "short_name": "stonex_erp",
+    "name": "Namuna Kafel",
+    "short_name": "Namuna Kafel",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#0B1F2A",
+    "theme_color": "#0B1F2A",
+    "description": "Namuna Kafel ERP",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

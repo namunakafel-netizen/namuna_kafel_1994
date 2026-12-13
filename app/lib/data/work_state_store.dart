@@ -59,7 +59,7 @@ class SavedWorkState {
 }
 
 class WorkStateStore {
-  static const String _prefPrefix = 'stonex_work_state_user_';
+  static const String _prefPrefix = 'kafel_work_state_user_';
 
   static File? _getDesktopFile(int userId) {
     if (kIsWeb) return null;

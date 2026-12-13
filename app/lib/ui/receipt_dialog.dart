@@ -144,13 +144,9 @@ String _cleanAscii(String? text) {
 
 bool isReceiptQr(String code) {
   final c = code.trim().toUpperCase();
-  return c.startsWith('NTJ-CHEK-') ||
-      c.startsWith('NTJ-SALE-') ||
-      c.startsWith('NTJ-') ||
-      c.startsWith('NTM-CHEK-') ||
-      c.startsWith('NTM-SALE-') ||
-      c.startsWith('STONEX-CHEK-') ||
-      c.startsWith('STONEX-SALE-') ||
+  return c.startsWith('KAFEL-CHEK-') ||
+      c.startsWith('KAFEL-SALE-') ||
+      c.startsWith('KAFEL-') ||
       c.startsWith('CHEK-#') ||
       c.startsWith('CHEK-') ||
       c.startsWith('SALE-#') ||
@@ -431,7 +427,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
     final pageSize = is58mm ? '58mm auto' : '80mm auto';
     final fontSize = is58mm ? '11px' : '12.5px';
     final titleSize = is58mm ? '14px' : '16px';
-    final qrData = 'NTJ-CHEK-#${sale.id}-${sale.total.round()}UZS';
+    final qrData = 'KAFEL-CHEK-#${sale.id}-${sale.total.round()}UZS';
     final qrSvgTag = generateQrSvg(qrData, size: is58mm ? 95 : 120);
 
     final itemsHtml = StringBuffer();
@@ -731,7 +727,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                 crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                 mainAxisSize: pw.MainAxisSize.min,
               children: [
-                // 1. NTJ Logotipi
+                // 1. Logotip
                 pw.Center(
                   child: pw.Image(
                     pw.MemoryImage(BrandReceiptLogo.bytesWhite),
@@ -741,7 +737,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                 ),
                 pw.SizedBox(height: 3),
 
-                // 2. NAMUNA TOSH JILO nomi
+                // 2. Korxona nomi
                 pw.Text(
                   Brand.upperName,
                   style: pw.TextStyle(
@@ -1092,7 +1088,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                 // 12. QR-kod
                 pw.Center(
                   child: pw.BarcodeWidget(
-                    data: 'NTJ-CHEK-#${sale.id}-${sale.total.round()}UZS',
+                    data: 'KAFEL-CHEK-#${sale.id}-${sale.total.round()}UZS',
                     barcode: pw.Barcode.qrCode(),
                     color: PdfColors.black,
                     width: is58mm ? 42 : 54,
@@ -2043,7 +2039,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                                 height: 85,
                                 child: QrImageView(
                                   data:
-                                      'NTJ-CHEK-#${sale.id}-${sale.total.round()}UZS',
+                                      'KAFEL-CHEK-#${sale.id}-${sale.total.round()}UZS',
                                   version: QrVersions.auto,
                                   size: 85.0,
                                   eyeStyle: const QrEyeStyle(

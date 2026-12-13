@@ -2648,7 +2648,7 @@ class _SettingsBottomSheet extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'NTM ERP ko‘rinishi va parametrlari',
+                      'Namuna Kafel ko‘rinishi va parametrlari',
                       style:
                           TextStyle(fontSize: 11.5, color: context.mutedColor),
                     ),

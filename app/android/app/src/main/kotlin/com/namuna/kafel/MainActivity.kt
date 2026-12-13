@@ -1,4 +1,4 @@
-package com.example.stonex_erp
+package com.namuna.kafel
 
 import io.flutter.embedding.android.FlutterFragmentActivity
 
