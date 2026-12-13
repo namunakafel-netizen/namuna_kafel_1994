@@ -1,6 +1,6 @@
 # Namuna Kafel — mijozga tarqatiladigan 2 faylni yangilaydi:
-#   Ish stoli\Namuna Kafel\Namuna_Kafel_Setup.exe  (noutbuk uchun bitta o'rnatuvchi)
-#   Ish stoli\Namuna Kafel\Namuna_Kafel.apk        (telefon uchun)
+#   Ish stoli\Namuna Kafel\Kompyuter uchun\Namuna_Kafel_Setup.exe  (noutbuk uchun bitta o'rnatuvchi)
+#   Ish stoli\Namuna Kafel\Telefon uchun\Namuna_Kafel.apk          (telefon uchun)
 # Ikkalasi ham Render serveriga (https://namuna-kafel.onrender.com) ulanadi.
 # Kodda har qanday o'zgarishdan keyin shu skriptni ishga tushiring:
 #   powershell -ExecutionPolicy Bypass -File Tarqatish_tayyorla.ps1
@@ -16,7 +16,9 @@ $iscc   = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
 if (-not $iscc) { throw 'Inno Setup 6 topilmadi (ISCC.exe)' }
 
 $ver = ((Select-String -Path (Join-Path $app 'pubspec.yaml') -Pattern '^version:\s*(\S+)').Matches[0].Groups[1].Value) -replace '\+.*$', ''
-New-Item -ItemType Directory -Force $out | Out-Null
+$outPc    = Join-Path $out 'Kompyuter uchun'
+$outPhone = Join-Path $out 'Telefon uchun'
+New-Item -ItemType Directory -Force $outPc, $outPhone | Out-Null
 Write-Host "Versiya: $ver   Papka: $out" -ForegroundColor Cyan
 
 function Invoke-Step($name, [scriptblock]$block) {
@@ -33,7 +35,7 @@ try {
     foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
         Copy-Item (Join-Path $env:WINDIR "System32\$dll") $rel -Force
     }
-    Invoke-Step 'O''rnatuvchi (setup.exe)' { & $iscc /Q "/DAppVer=$ver" "/DOutDir=$out" (Join-Path $root 'installer.iss') }
+    Invoke-Step 'O''rnatuvchi (setup.exe)' { & $iscc /Q "/DAppVer=$ver" "/DOutDir=$outPc" (Join-Path $root 'installer.iss') }
 
     # 2) APK. Kompyuterda xotira kam bo'lgani uchun Gradle vaqtincha tejamkor rejimda ishlaydi
     $gp = Join-Path $app 'android\gradle.properties'
@@ -46,10 +48,10 @@ try {
     } finally {
         [IO.File]::WriteAllText($gp, $orig)   # sozlama har doim asl holiga qaytadi
     }
-    Copy-Item (Join-Path $app 'build\app\outputs\flutter-apk\app-release.apk') (Join-Path $out 'Namuna_Kafel.apk') -Force
+    Copy-Item (Join-Path $app 'build\app\outputs\flutter-apk\app-release.apk') (Join-Path $outPhone 'Namuna_Kafel.apk') -Force
 } finally {
     Pop-Location
 }
 
 Write-Host "`nTAYYOR:" -ForegroundColor Green
-Get-ChildItem $out | Select-Object Name, @{n='MB'; e={[math]::Round($_.Length / 1MB, 1)}}, LastWriteTime | Format-Table -AutoSize
+Get-ChildItem $out -Recurse -File | Select-Object @{n='Papka'; e={$_.Directory.Name}}, Name, @{n='MB'; e={[math]::Round($_.Length / 1MB, 1)}}, LastWriteTime | Format-Table -AutoSize
