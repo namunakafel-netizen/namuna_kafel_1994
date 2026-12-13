@@ -5,7 +5,7 @@ tiklab bo'lmaydi, shuning uchun kodni o'qigan odam yoki dastur parolni bilib olo
 
 Xesh manbai (ustuvorlik tartibida):
     1. Server muhiti (Render -> Environment): MASTER_PASSWORD_HASH, ADMIN_PASSWORD_HASH
-    2. Quyidagi standart xeshlar (2026-12-07 da tasodifiy yaratilgan parollarniki)
+    2. Mahalliy server: backend/.env.local (scripts/local_password.py yaratadi)
 
 Har bir xesh faqat BIR MARTA qo'yiladi: qo'yilgan xesh bazada (app_settings) eslab qolinadi.
 Keyin parol ilovada o'zgartirilsa, server uni qayta almashtirmaydi. Parolni qayta tiklash
@@ -21,8 +21,8 @@ from .database import SessionLocal
 
 MASTER_USERNAME = "master"
 
-DEFAULT_MASTER_HASH = "pbkdf2_sha256$240000$BcrBlmDfsN76J1w2WxQvmQ$oMsGSQ2UmI2GmpeCIBUUUujCkGX9CFSHTq-JO688s4w"
-DEFAULT_ADMIN_HASH = "pbkdf2_sha256$240000$UBs_7nYhayRnhR3mHR7tzQ$Q8zA8U81twr9EhrHjKWrjlq_OJVFmaaxfxMV5lqzaIg"
+DEFAULT_MASTER_HASH = ""  # Namuna Kafel: faqat MASTER_PASSWORD_HASH orqali
+DEFAULT_ADMIN_HASH = ""  # Namuna Kafel: faqat ADMIN_PASSWORD_HASH orqali
 
 
 def _valid_hash(value: str | None) -> str | None:
