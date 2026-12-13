@@ -32,3 +32,5 @@ apk/
 
 # Maxfiy hujjatlar (parollar) repozitoriyga yuklanmaydi
 CREDENTIALS_AND_HANDOVER.md
+backend/uploads/products/*
+!backend/uploads/products/.gitkeep
