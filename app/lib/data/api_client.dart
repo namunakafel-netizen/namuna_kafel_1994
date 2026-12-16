@@ -15,6 +15,7 @@ class ApiClient {
   ApiClient(this.baseUrl) : _client = http.Client();
   String baseUrl;
   String? token;
+  void Function(String? message)? onUnauthorized;
   final http.Client _client;
 
   Future<dynamic> get(String path, {Map<String, String>? query}) => _send('GET', path, query: query);
@@ -22,6 +23,25 @@ class ApiClient {
   Future<dynamic> put(String path, {Object? body}) => _send('PUT', path, body: body);
   Future<dynamic> patch(String path, {Object? body}) => _send('PATCH', path, body: body);
   Future<dynamic> delete(String path) => _send('DELETE', path);
+
+  Never _throwError(int statusCode, String text, dynamic data, String path, {String? fallbackLabel}) {
+    final msg = _detail(data);
+    if (statusCode == 401 && token != null && !path.startsWith('/auth/login')) {
+      onUnauthorized?.call(msg ?? 'Hisobingiz bloklangan yoki sessiya tugagan. Qayta kiring.');
+    }
+    if (msg != null && msg.isNotEmpty) {
+      throw ApiException(msg, statusCode);
+    }
+    if (statusCode == 500) {
+      throw ApiException('Serverda ichki xatolik yuz berdi (500). Serverni tekshiring.', statusCode);
+    }
+    throw ApiException(
+      text.isNotEmpty && text.length < 100 && !text.contains('<html')
+          ? text
+          : '${fallbackLabel ?? 'Xatolik'} ($statusCode)',
+      statusCode,
+    );
+  }
 
   Future<String> getText(String path, {Map<String, String>? query}) async {
     baseUrl = AppConfig.apiBaseUrl;
@@ -39,7 +59,11 @@ class ApiClient {
 
     final text = utf8.decode(res.bodyBytes);
     if (res.statusCode >= 400) {
-      throw ApiException('Xatolik (${res.statusCode})', res.statusCode);
+      dynamic data;
+      try {
+        data = jsonDecode(text);
+      } catch (_) {}
+      _throwError(res.statusCode, text, data, path);
     }
     return text;
   }
@@ -69,17 +93,7 @@ class ApiClient {
       }
     }
     if (res.statusCode >= 400) {
-      final msg = _detail(data);
-      if (msg != null && msg.isNotEmpty) {
-        throw ApiException(msg, res.statusCode);
-      }
-      if (res.statusCode == 500) {
-        throw ApiException('Serverda ichki xatolik yuz berdi (500). Serverni tekshiring.', res.statusCode);
-      }
-      throw ApiException(
-        text.isNotEmpty && text.length < 100 && !text.contains('<html') ? text : 'Rasm yuklashda xatolik (${res.statusCode})',
-        res.statusCode,
-      );
+      _throwError(res.statusCode, text, data, path, fallbackLabel: 'Rasm yuklashda xatolik');
     }
     return data;
   }
@@ -121,17 +135,7 @@ class ApiClient {
       }
     }
     if (res.statusCode >= 400) {
-      final msg = _detail(data);
-      if (msg != null && msg.isNotEmpty) {
-        throw ApiException(msg, res.statusCode);
-      }
-      if (res.statusCode == 500) {
-        throw ApiException('Serverda ichki xatolik yuz berdi (500). Serverni tekshiring.', res.statusCode);
-      }
-      throw ApiException(
-        text.isNotEmpty && text.length < 100 && !text.contains('<html') ? text : 'Xatolik (${res.statusCode})',
-        res.statusCode,
-      );
+      _throwError(res.statusCode, text, data, path);
     }
     return data;
   }

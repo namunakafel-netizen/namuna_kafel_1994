@@ -12,7 +12,7 @@ import 'stock_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key, this.onNavigate, this.searchCtrl});
-  final void Function(int index)? onNavigate;
+  final void Function(String section)? onNavigate;
   final TextEditingController? searchCtrl;
 
   @override
@@ -30,9 +30,55 @@ class _DashboardScreenState extends State<DashboardScreen> {
       })> _future;
   String _selectedCategory = 'Barchasi';
   String _selectedPeriod = 'Oylik';
+  DateTime? _selectedChartDate;
   String _selectedTopPeriod = 'Oylik';
+  DateTime? _selectedTopDate;
   String _selectedTag = 'Barchasi';
   int? _chartHoverIndex;
+
+  String _fmtShortDate(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+
+  Future<void> _pickChartDate() async {
+    final now = DateTime.now();
+    final initial = _selectedChartDate ?? now;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial.isAfter(now) ? now : initial,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(now.year + 2),
+      helpText: 'Savdo dinamikasi kunini tanlang',
+      cancelText: 'Bekor qilish',
+      confirmText: 'Tanlash',
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _selectedChartDate = picked;
+        _selectedPeriod = 'Kalendar';
+        _chartHoverIndex = null;
+      });
+    }
+  }
+
+  Future<void> _pickTopDate() async {
+    final now = DateTime.now();
+    final initial = _selectedTopDate ?? now;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial.isAfter(now) ? now : initial,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(now.year + 2),
+      helpText: 'Hisobot kunini tanlang',
+      cancelText: 'Bekor qilish',
+      confirmText: 'Tanlash',
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _selectedTopDate = picked;
+        _selectedTopPeriod = 'Kalendar';
+      });
+    }
+  }
 
   @override
   void initState() {
@@ -258,6 +304,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     required List<SaleResult> sales,
     required List<Product> products,
     required String period,
+    DateTime? customDate,
   }) {
     if (period == 'Barchasi') {
       final margin = f.revenue > 0 ? (f.netProfit / f.revenue * 100) : 33.7;
@@ -277,11 +324,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     final now = DateTime.now();
     DateTime filterStart;
-    final filterEnd = now.add(const Duration(minutes: 5));
+    DateTime filterEnd = now.add(const Duration(minutes: 5));
     DateTime prevStart;
     DateTime prevEnd;
 
-    if (period == 'Bugun') {
+    if (period == 'Kalendar' && customDate != null) {
+      filterStart = DateTime(customDate.year, customDate.month, customDate.day);
+      filterEnd = filterStart.add(const Duration(days: 1));
+      prevStart = filterStart.subtract(const Duration(days: 1));
+      prevEnd = filterStart;
+    } else if (period == 'Bugun') {
       filterStart = DateTime(now.year, now.month, now.day);
       prevStart = DateTime(now.year, now.month, now.day - 1);
       prevEnd = filterStart;
@@ -377,6 +429,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       sales: sales,
       products: products,
       period: _selectedTopPeriod,
+      customDate: _selectedTopDate,
     );
 
     // 1. Daromad kartasi badge matni (Real o'sish foizi)
@@ -387,13 +440,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final revGrowth =
           ((stats.revenue - stats.prevRevenue) / stats.prevRevenue * 100);
       final sign = revGrowth >= 0 ? '+' : '';
-      final compText = _selectedTopPeriod == 'Bugun'
-          ? 'Kechagiga nisbatan'
-          : _selectedTopPeriod == 'Haftalik'
-              ? 'O‘tgan haftaga nisbatan'
-              : _selectedTopPeriod == 'Oylik'
-                  ? 'O‘tgan oyga nisbatan'
-                  : 'O‘tgan yilga nisbatan';
+      final compText = _selectedTopPeriod == 'Kalendar'
+          ? 'Oldingi kunga nisbatan'
+          : _selectedTopPeriod == 'Bugun'
+              ? 'Kechagiga nisbatan'
+              : _selectedTopPeriod == 'Haftalik'
+                  ? 'O‘tgan haftaga nisbatan'
+                  : _selectedTopPeriod == 'Oylik'
+                      ? 'O‘tgan oyga nisbatan'
+                      : 'O‘tgan yilga nisbatan';
       badgeRevenue = '$sign${revGrowth.toStringAsFixed(0)}% $compText';
     } else {
       badgeRevenue = stats.revenue > 0
@@ -461,7 +516,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       badgeText: badgeRevenue,
       icon: Icons.shopping_bag_outlined,
       height: topCardHeight,
-      onTap: () => widget.onNavigate?.call(1),
+      onTap: () => widget.onNavigate?.call('sales'),
     );
 
     final card2 = _TopLightStatCard(
@@ -472,7 +527,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       iconColor: AppColors.green,
       iconBg: AppColors.greenSoft,
       height: topCardHeight,
-      onTap: () => widget.onNavigate?.call(1),
+      onTap: () => widget.onNavigate?.call('finance'),
     );
 
     final card3 = _TopGaugeStatCard(
@@ -482,7 +537,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       icon: Icons.pending_actions_rounded,
       ringColor: const Color(0xFFC77700),
       height: topCardHeight,
-      onTap: () => widget.onNavigate?.call(2),
+      onTap: () => widget.onNavigate?.call('debts'),
     );
 
     final card4 = _TopSpeedGaugeCard(
@@ -494,10 +549,93 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ? Icons.trending_up_rounded
           : Icons.trending_down_rounded,
       height: topCardHeight,
-      onTap: () => _reload(),
+      onTap: () => widget.onNavigate?.call('finance'),
     );
 
     final periods = ['Bugun', 'Haftalik', 'Oylik', 'Yillik', 'Barchasi'];
+    final topPeriodTitle =
+        (_selectedTopPeriod == 'Kalendar' && _selectedTopDate != null)
+            ? _fmtShortDate(_selectedTopDate!)
+            : _selectedTopPeriod;
+
+    Widget buildPeriodPill(String p,
+        {EdgeInsets padding =
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        double fontSize = 11.5,
+        bool centered = false}) {
+      final active = _selectedTopPeriod == p;
+      return GestureDetector(
+        onTap: () => setState(() => _selectedTopPeriod = p),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: padding,
+          alignment: centered ? Alignment.center : null,
+          decoration: BoxDecoration(
+            color: active
+                ? (context.isDark ? AppColors.neonLime : AppColors.darkCard)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Text(
+            p,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: fontSize,
+              fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+              color: active
+                  ? (context.isDark ? AppColors.ink : Colors.white)
+                  : context.mutedColor,
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget buildTopCalendarPill({double fontSize = 11.5}) {
+      final active = _selectedTopPeriod == 'Kalendar' && _selectedTopDate != null;
+      final label = active
+          ? '${_selectedTopDate!.day.toString().padLeft(2, '0')}.${_selectedTopDate!.month.toString().padLeft(2, '0')}'
+          : 'Kalendar';
+      return GestureDetector(
+        onTap: _pickTopDate,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: active
+                ? (context.isDark ? AppColors.neonLime : AppColors.darkCard)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.calendar_month_rounded,
+                size: 13.5,
+                color: active
+                    ? (context.isDark ? AppColors.ink : Colors.white)
+                    : context.mutedColor,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: fontSize,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                  color: active
+                      ? (context.isDark ? AppColors.ink : Colors.white)
+                      : context.mutedColor,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     Widget buildPeriodSelector({bool isFullWidth = false}) {
       return Container(
@@ -513,49 +651,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 builder: (context, constraints) {
                   final availableW = constraints.maxWidth;
                   final canDistributeEvenly =
-                      availableW >= (periods.length * 62.0);
+                      availableW >= (periods.length * 64.0 + 92.0);
                   if (canDistributeEvenly) {
                     return Row(
                       children: [
                         for (final p in periods) ...[
                           Expanded(
-                            child: GestureDetector(
-                              onTap: () =>
-                                  setState(() => _selectedTopPeriod = p),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 180),
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 7),
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: _selectedTopPeriod == p
-                                      ? (context.isDark
-                                          ? AppColors.neonLime
-                                          : AppColors.darkCard)
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: Text(
-                                  p,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: _selectedTopPeriod == p
-                                        ? FontWeight.w700
-                                        : FontWeight.w600,
-                                    color: _selectedTopPeriod == p
-                                        ? (context.isDark
-                                            ? AppColors.ink
-                                            : Colors.white)
-                                        : context.mutedColor,
-                                  ),
-                                ),
-                              ),
+                            child: buildPeriodPill(
+                              p,
+                              padding: const EdgeInsets.symmetric(vertical: 7),
+                              centered: true,
                             ),
                           ),
-                          if (p != periods.last) const SizedBox(width: 4),
+                          const SizedBox(width: 4),
                         ],
+                        buildTopCalendarPill(),
                       ],
                     );
                   } else {
@@ -566,39 +676,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           for (final p in periods) ...[
-                            GestureDetector(
-                              onTap: () =>
-                                  setState(() => _selectedTopPeriod = p),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 180),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 14, vertical: 7),
-                                decoration: BoxDecoration(
-                                  color: _selectedTopPeriod == p
-                                      ? (context.isDark
-                                          ? AppColors.neonLime
-                                          : AppColors.darkCard)
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: Text(
-                                  p,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: _selectedTopPeriod == p
-                                        ? FontWeight.w700
-                                        : FontWeight.w600,
-                                    color: _selectedTopPeriod == p
-                                        ? (context.isDark
-                                            ? AppColors.ink
-                                            : Colors.white)
-                                        : context.mutedColor,
-                                  ),
-                                ),
-                              ),
+                            buildPeriodPill(
+                              p,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 7),
                             ),
-                            if (p != periods.last) const SizedBox(width: 4),
+                            const SizedBox(width: 4),
                           ],
+                          buildTopCalendarPill(),
                         ],
                       ),
                     );
@@ -612,38 +697,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     for (final p in periods) ...[
-                      GestureDetector(
-                        onTap: () => setState(() => _selectedTopPeriod = p),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: _selectedTopPeriod == p
-                                ? (context.isDark
-                                    ? AppColors.neonLime
-                                    : AppColors.darkCard)
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Text(
-                            p,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: _selectedTopPeriod == p
-                                  ? FontWeight.w700
-                                  : FontWeight.w600,
-                              color: _selectedTopPeriod == p
-                                  ? (context.isDark
-                                      ? AppColors.ink
-                                      : Colors.white)
-                                  : context.mutedColor,
-                            ),
-                          ),
-                        ),
+                      buildPeriodPill(
+                        p,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 6),
+                        fontSize: 11,
                       ),
-                      if (p != periods.last) const SizedBox(width: 4),
+                      const SizedBox(width: 4),
                     ],
+                    buildTopCalendarPill(fontSize: 11),
                   ],
                 ),
               ),
@@ -671,7 +733,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '$_selectedTopPeriod bo‘yicha tushum va sof foyda hisobi',
+                  '$topPeriodTitle bo‘yicha tushum va sof foyda hisobi',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, color: context.mutedColor),
@@ -697,7 +759,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           const SizedBox(height: 2),
           Text(
-            '$_selectedTopPeriod bo‘yicha tushum va sof foyda hisobi',
+            '$topPeriodTitle bo‘yicha tushum va sof foyda hisobi',
             style: TextStyle(fontSize: 12, color: context.mutedColor),
           ),
           const SizedBox(height: 10),
@@ -831,6 +893,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     required List<StockMovementRecord> movements,
     required String period,
     required String category,
+    DateTime? customDate,
   }) {
     final now = DateTime.now();
     final catProductIds = catProducts.map((p) => p.id).toSet();
@@ -940,7 +1003,42 @@ class _DashboardScreenState extends State<DashboardScreen> {
     List<double> salesPoints;
     List<double> stockPoints;
 
-    if (period == 'Haftalik') {
+    if (period == 'Bugun' || (period == 'Kalendar' && customDate != null)) {
+      final targetDay = period == 'Kalendar' && customDate != null
+          ? DateTime(customDate.year, customDate.month, customDate.day)
+          : DateTime(now.year, now.month, now.day);
+      final dayTag = period == 'Bugun' ? 'Bugun' : _fmtShortDate(targetDay);
+      labels = <String>[];
+      fullLabels = <String>[];
+      salesPoints = List.filled(8, 0.0);
+      stockPoints = List.filled(8, currentCatStock);
+
+      for (int i = 0; i < 8; i++) {
+        final h1 = i * 3;
+        final h2 = (i + 1) * 3;
+        final h1Str = h1.toString().padLeft(2, '0');
+        final h2Str = h2.toString().padLeft(2, '0');
+        final bStart = targetDay.add(Duration(hours: h1));
+        final bEnd = targetDay.add(Duration(hours: h2));
+        labels.add('$h1Str-$h2Str');
+        fullLabels.add('$dayTag, $h1Str:00 - $h2Str:00');
+
+        double slotSales = 0.0;
+        if (!bStart.isAfter(now)) {
+          for (final s in sales) {
+            final sDate = s.createdAt?.toLocal();
+            if (sDate != null &&
+                !sDate.isBefore(bStart) &&
+                sDate.isBefore(bEnd)) {
+              slotSales += getSaleAmountForCategory(s);
+            }
+          }
+        }
+        salesPoints[i] = slotSales;
+        stockPoints[i] =
+            !bEnd.isAfter(now) ? getStockAtTime(bEnd) : currentCatStock;
+      }
+    } else if (period == 'Haftalik') {
       labels = <String>[];
       fullLabels = <String>[];
       salesPoints = List.filled(7, 0.0);
@@ -1108,6 +1206,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       movements: movements,
       period: _selectedPeriod,
       category: 'Barchasi',
+      customDate: _selectedChartDate,
     );
 
     final labels = chartData.labels;
@@ -1132,7 +1231,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final scaleStockMax = _calculateNiceMax(peakStock);
     final scaleSaleMax = _calculateNiceMax(peakSale);
 
-    final hoverIndex = _chartHoverIndex;
+    final hoverIndex = (_chartHoverIndex != null &&
+            _chartHoverIndex! < salesPoints.length &&
+            _chartHoverIndex! < fullLabels.length)
+        ? _chartHoverIndex
+        : null;
     final activeStockVal =
         hoverIndex != null ? stockPoints[hoverIndex] : catStockVal;
     final activeSaleVal =
@@ -1142,17 +1245,51 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return LayoutBuilder(
       builder: (context, cardConstraints) {
         final isCompact = cardConstraints.maxWidth < 950;
+        final isCustomChartDate =
+            _selectedPeriod == 'Kalendar' && _selectedChartDate != null;
+        final chartPeriodLabel = isCustomChartDate
+            ? _fmtShortDate(_selectedChartDate!)
+            : _selectedPeriod;
 
         final periodDropdown = PopupMenuButton<String>(
           initialValue: _selectedPeriod,
           tooltip: 'Davrni tanlash',
-          onSelected: (v) => setState(() => _selectedPeriod = v),
+          onSelected: (v) {
+            if (v == 'Kalendar') {
+              _pickChartDate();
+            } else {
+              setState(() {
+                _selectedPeriod = v;
+                _chartHoverIndex = null;
+              });
+            }
+          },
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'Haftalik', child: Text('Haftalik')),
-            PopupMenuItem(value: 'Oylik', child: Text('Oylik')),
-            PopupMenuItem(value: 'Yillik', child: Text('Yillik')),
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: 'Bugun', child: Text('Bugun')),
+            const PopupMenuItem(value: 'Haftalik', child: Text('Haftalik')),
+            const PopupMenuItem(value: 'Oylik', child: Text('Oylik')),
+            const PopupMenuItem(value: 'Yillik', child: Text('Yillik')),
+            const PopupMenuDivider(height: 1),
+            PopupMenuItem(
+              value: 'Kalendar',
+              child: Row(
+                children: [
+                  const Icon(Icons.calendar_month_rounded, size: 16),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      _selectedChartDate != null
+                          ? _fmtShortDate(_selectedChartDate!)
+                          : 'Kalendar',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -1163,8 +1300,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (isCustomChartDate) ...[
+                  Icon(Icons.calendar_month_rounded,
+                      size: 13.5, color: context.inkColor),
+                  const SizedBox(width: 4),
+                ],
                 Text(
-                  _selectedPeriod,
+                  chartPeriodLabel,
                   style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
@@ -1181,7 +1323,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final legendDots = [
           _LegendDot(
             color: context.isDark ? const Color(0xFF10B981) : AppColors.green,
-            label: _chartHoverIndex != null
+            label: hoverIndex != null
                 ? 'Sotuv: ${money(activeSaleVal)}'
                 : 'Sotuv: ${money(catSalesVal)}',
           ),
@@ -1221,7 +1363,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Davr bo‘yicha savdo ko‘rsatkichi',
+                            isCustomChartDate
+                                ? '${_fmtShortDate(_selectedChartDate!)} bo‘yicha savdo ko‘rsatkichi'
+                                : (_selectedPeriod == 'Bugun'
+                                    ? 'Bugungi soatbay savdo ko‘rsatkichi'
+                                    : 'Davr bo‘yicha savdo ko‘rsatkichi'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -1259,7 +1405,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            'Davr bo‘yicha tushum va savdo ko‘rsatkichi',
+                            isCustomChartDate
+                                ? '${_fmtShortDate(_selectedChartDate!)} bo‘yicha tushum va savdo ko‘rsatkichi'
+                                : (_selectedPeriod == 'Bugun'
+                                    ? 'Bugungi soatbay tushum va savdo ko‘rsatkichi'
+                                    : 'Davr bo‘yicha tushum va savdo ko‘rsatkichi'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -1537,7 +1687,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
 
     return InkWell(
-      onTap: () => widget.onNavigate?.call(3),
+      onTap: () => widget.onNavigate?.call('products'),
       borderRadius: BorderRadius.circular(12),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
@@ -1716,7 +1866,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                   const SizedBox(width: 8),
                   InkWell(
-                    onTap: () => widget.onNavigate?.call(3),
+                    onTap: () => widget.onNavigate?.call('products'),
                     borderRadius: BorderRadius.circular(8),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
@@ -1882,7 +2032,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               const SizedBox(width: 8),
               InkWell(
-                onTap: () => widget.onNavigate?.call(1),
+                onTap: () => widget.onNavigate
+                    ?.call(sales.isNotEmpty ? 'sales' : 'pos'),
                 borderRadius: BorderRadius.circular(8),
                 child: Padding(
                   padding:
@@ -1931,7 +2082,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   color: context.mutedColor, fontSize: 11)),
                           const SizedBox(height: 10),
                           FilledButton.tonal(
-                            onPressed: () => widget.onNavigate?.call(1),
+                            onPressed: () => widget.onNavigate?.call('pos'),
                             style: FilledButton.styleFrom(
                               backgroundColor: context.isDark
                                   ? AppColors.neonLime
@@ -1984,7 +2135,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             TextStyle(color: context.mutedColor, fontSize: 11)),
                     const SizedBox(height: 10),
                     FilledButton.tonal(
-                      onPressed: () => widget.onNavigate?.call(1),
+                      onPressed: () => widget.onNavigate?.call('pos'),
                       style: FilledButton.styleFrom(
                         backgroundColor: context.isDark
                             ? AppColors.neonLime
@@ -2163,7 +2314,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             FilledButton(
               onPressed: () {
                 Navigator.pop(ctx);
-                widget.onNavigate?.call(2); // Nasiyalar sahifasiga o'tish
+                widget.onNavigate?.call('debts'); // Nasiyalar sahifasiga o'tish
               },
               style: FilledButton.styleFrom(
                 backgroundColor:
@@ -3120,24 +3271,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 4,
                       children: [
-                        Flexible(
-                          child: Text(
-                            MediaQuery.sizeOf(context).width < 500
-                                ? 'AI Zaxira'
-                                : 'AI Zaxira Tavsiyasi',
-                            style: TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w800,
-                              color: context.inkColor,
-                              letterSpacing: -0.3,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                        Text(
+                          MediaQuery.sizeOf(context).width < 500
+                              ? 'AI Zaxira'
+                              : 'AI Zaxira Tavsiyasi',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: context.inkColor,
+                            letterSpacing: -0.3,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        const SizedBox(width: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 5, vertical: 1.5),
@@ -3689,7 +3840,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           SizedBox(
             width: double.infinity,
             child: OutlinedButton(
-              onPressed: () => widget.onNavigate?.call(5),
+              onPressed: () => widget.onNavigate?.call('production'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: context.inkColor,
                 side: BorderSide(color: context.borderColor),

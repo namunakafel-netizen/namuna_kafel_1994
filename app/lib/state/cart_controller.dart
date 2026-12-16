@@ -13,6 +13,26 @@ class CartController extends ChangeNotifier {
 
   double get total => lines.fold(0, (a, l) => a + l.lineTotal);
 
+  /// Qalamcha bilan pasaytirilgan narxlardan jami aksiya summasi.
+  double get promoDiscount => lines.fold(0, (a, l) => a + l.promoDiscount);
+
+  /// Savatda tannarxdan past narxdagi mahsulot bormi.
+  bool get hasBelowCost => lines.any((l) => l.isBelowCost);
+
+  /// Bir martalik sotish narxini qo'yadi (null — asosiy narxga qaytaradi).
+  void setManualPrice(CartLine l, double? price, {bool serverBelowCost = false}) {
+    if (price == null || (price - l.basePrice).abs() < 0.005) {
+      l.unitPriceOverride = null;
+      l.manualPrice = false;
+      l.serverBelowCost = false;
+    } else {
+      l.unitPriceOverride = price;
+      l.manualPrice = true;
+      l.serverBelowCost = serverBelowCost;
+    }
+    notifyListeners();
+  }
+
   void add(
     Product p, {
     double quantity = 1,
@@ -154,6 +174,12 @@ class CartController extends ChangeNotifier {
     String? customerPhotoUrl,
     double? serviceFee,
   }) async {
+    if (hasBelowCost) {
+      final bad = lines.firstWhere((l) => l.isBelowCost);
+      throw StateError(
+        '${bad.product.name}: sotish narxi tannarxdan past — sotuv amalga oshmaydi',
+      );
+    }
     busy = true;
     notifyListeners();
     try {

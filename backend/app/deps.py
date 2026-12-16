@@ -22,8 +22,16 @@ def get_current_user(
     if sub is None:
         raise unauth
     user = db.get(User, int(sub))
-    if user is None or not user.is_active:
-        raise unauth
+    if (
+        user is None
+        or not user.is_active
+        or not getattr(user, "can_login", True)
+        or getattr(user, "is_archived", False)
+    ):
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            "Hisobingiz bloklangan yoki faol emas. Qayta kiring.",
+        )
     return user
 
 

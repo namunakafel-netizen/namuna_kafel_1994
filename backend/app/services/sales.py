@@ -143,6 +143,13 @@ def create_sale(db: Session, cashier: m.User, data: SaleIn) -> m.Sale:
         elif it.sort == "2" and product.price_sort2:
             eff_price = product.price_sort2
 
+        if not is_service_product(product) and product.cost_price and product.cost_price > Decimal(0):
+            if eff_price < product.cost_price:
+                raise HTTPException(
+                    400,
+                    f"{product.name}: sotish narxi tannarxdan ({product.cost_price}) past bo'lishi mumkin emas",
+                )
+
         lines.append((product, qty, it.custom_name, eff_price))
 
     service_fee = q2(getattr(data, "service_fee", Decimal(0)) or Decimal(0))

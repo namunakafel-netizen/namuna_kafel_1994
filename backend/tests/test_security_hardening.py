@@ -1,0 +1,214 @@
+import os
+import tempfile
+import unittest
+from decimal import Decimal
+
+os.environ.setdefault("DATABASE_URL", f"sqlite:///{os.path.join(tempfile.mkdtemp(), 'sec_test.db')}")
+os.environ.setdefault("ADMIN_PASSWORD", "admin-sec-123")
+
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import select  # noqa: E402
+
+from app import models as m  # noqa: E402
+from app.database import Base, SessionLocal, engine  # noqa: E402
+from app.main import app  # noqa: E402
+from app.security import hash_password  # noqa: E402
+from app.services.stock import add_movement  # noqa: E402
+
+
+class SecurityHardeningTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if engine.dialect.name != "sqlite":
+            raise unittest.SkipTest("Faqat vaqtinchalik SQLite bazada ishga tushiriladi")
+        Base.metadata.create_all(engine)
+        with SessionLocal() as db:
+            if not db.scalar(select(m.User).where(m.User.username == "sec_admin")):
+                db.add(m.User(
+                    username="sec_admin",
+                    full_name="Sec Admin",
+                    role="admin",
+                    password_hash=hash_password("sec-admin-123"),
+                    is_active=True,
+                ))
+                db.commit()
+        cls.c = TestClient(app)
+        r = cls.c.post("/auth/login", json={"username": "sec_admin", "password": "sec-admin-123"})
+        assert r.status_code == 200
+        cls.admin_h = {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+        # Foydalanuvchilar
+        for uname, role, pw in (
+            ("sec_kassir", "kassir", "parol12345"),
+            ("sec_ishchi", "ishchi", "parol12345"),
+            ("sec_haydovchi", "haydovchi", "parol12345"),
+        ):
+            res = cls.c.post(
+                "/users",
+                headers=cls.admin_h,
+                json={"username": uname, "full_name": uname, "password": pw, "role": role},
+            )
+            assert res.status_code == 201
+
+        cls.kassir_token = cls.c.post(
+            "/auth/login", json={"username": "sec_kassir", "password": "parol12345"}
+        ).json()["access_token"]
+        cls.kassir_h = {"Authorization": f"Bearer {cls.kassir_token}"}
+
+        cls.ishchi_h = {
+            "Authorization": f"Bearer {cls.c.post('/auth/login', json={'username': 'sec_ishchi', 'password': 'parol12345'}).json()['access_token']}"
+        }
+        cls.driver_h = {
+            "Authorization": f"Bearer {cls.c.post('/auth/login', json={'username': 'sec_haydovchi', 'password': 'parol12345'}).json()['access_token']}"
+        }
+
+        with SessionLocal() as db:
+            p = db.scalar(select(m.Product).where(m.Product.sku == "SEC-TILE"))
+            if p is None:
+                p = m.Product(
+                    name="Xavfsizlik Plitka",
+                    sku="SEC-TILE",
+                    qr_code="SEC-TILE",
+                    unit="m2",
+                    price=Decimal("150000"),
+                    cost_price=Decimal("95000"),
+                    category="Kafel",
+                )
+                db.add(p)
+                db.flush()
+                add_movement(db, product_id=p.id, qty_delta=Decimal("100"), kind=m.MV_OPENING, note="init")
+                db.commit()
+            cls.prod_id = p.id
+
+    def test_permissions_endpoint_requires_admin(self):
+        self.assertEqual(self.c.get("/settings/permissions").status_code, 401)
+        orig_res = self.c.get("/settings/permissions", headers=self.kassir_h)
+        self.assertEqual(orig_res.status_code, 200)
+        orig = orig_res.json()
+
+        payload = {"permissions": {"kassir": {"dashboard": True, "view_cost_price": True}}}
+        self.assertEqual(
+            self.c.post("/settings/permissions", headers=self.kassir_h, json=payload).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.c.post("/settings/permissions", headers=self.ishchi_h, json=payload).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.c.post("/settings/permissions", headers=self.admin_h, json={"permissions": orig}).status_code,
+            200,
+        )
+
+    def test_health_and_setup_db_do_not_leak_internals(self):
+        h = self.c.get("/health")
+        self.assertEqual(h.status_code, 200)
+        self.assertEqual(h.json(), {"status": "ok"})
+
+        s = self.c.get("/setup-db")
+        self.assertEqual(s.status_code, 200)
+        body = s.json()
+        self.assertNotIn("accounts", body)
+        self.assertNotIn("trace", body)
+
+    def test_cost_price_hidden_for_non_authorized_roles_and_check_price_works(self):
+        # Kassir tannarxni ko'ra olmaydi (0 qaytadi)
+        prods_kassir = self.c.get("/products", headers=self.kassir_h).json()
+        sec_k = next(p for p in prods_kassir if p["id"] == self.prod_id)
+        self.assertEqual(float(sec_k["cost_price"]), 0.0)
+
+        by_code_k = self.c.get("/products/by-code/SEC-TILE", headers=self.kassir_h).json()
+        self.assertEqual(float(by_code_k["cost_price"]), 0.0)
+
+        # Admin haqiqiy tannarxni ko'radi
+        prods_admin = self.c.get("/products", headers=self.admin_h).json()
+        sec_a = next(p for p in prods_admin if p["id"] == self.prod_id)
+        self.assertEqual(float(sec_a["cost_price"]), 95000.0)
+
+        # check-price endpoint tannarx raqamini ochmasdan bool qaytaradi
+        low = self.c.get(f"/products/{self.prod_id}/check-price?price=90000", headers=self.kassir_h)
+        self.assertEqual(low.status_code, 200)
+        self.assertTrue(low.json()["below_cost"])
+
+        ok = self.c.get(f"/products/{self.prod_id}/check-price?price=95000", headers=self.kassir_h)
+        self.assertEqual(ok.status_code, 200)
+        self.assertFalse(ok.json()["below_cost"])
+
+    def test_deliveries_and_notifications_role_checks(self):
+        delivery_payload = {
+            "vehicle_number": "01A777AA",
+            "vehicle_model": "Labo",
+            "driver_name": "Test Haydovchi",
+            "recipient_name": "Mijoz",
+            "items": [],
+        }
+        self.assertEqual(
+            self.c.post("/deliveries", headers=self.ishchi_h, json=delivery_payload).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.c.post("/deliveries", headers=self.driver_h, json=delivery_payload).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.c.get("/deliveries", headers=self.ishchi_h).status_code,
+            403,
+        )
+
+        self.assertEqual(
+            self.c.post(
+                "/notifications",
+                headers=self.kassir_h,
+                json={"title": "Test", "message": "Xabar", "kind": "info"},
+            ).status_code,
+            403,
+        )
+
+    def test_csv_export_prevents_formula_injection(self):
+        exp = self.c.post(
+            "/finance/transactions",
+            headers=self.admin_h,
+            json={"type": "expense", "category": "Boshqa", "amount": 5000, "payment_method": "cash", "note": "=CMD|'/C calc'!A0"},
+        )
+        self.assertEqual(exp.status_code, 201)
+        csv_res = self.c.get("/finance/export", headers=self.admin_h)
+        self.assertEqual(csv_res.status_code, 200)
+        self.assertIn("'=CMD", csv_res.text)
+
+    def test_blocked_or_disabled_employee_token_rejected_immediately(self):
+        # Alohida xodim yaratib, bloklanganda tokeni darhol 401 qaytarishini tekshirish
+        created = self.c.post(
+            "/users",
+            headers=self.admin_h,
+            json={"username": "temp_emp", "full_name": "Temp Emp", "password": "parol12345", "role": "kassir"},
+        )
+        self.assertEqual(created.status_code, 201)
+        uid = created.json()["id"]
+
+        login_res = self.c.post("/auth/login", json={"username": "temp_emp", "password": "parol12345"})
+        self.assertEqual(login_res.status_code, 200)
+        emp_h = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+        self.assertEqual(self.c.get("/auth/me", headers=emp_h).status_code, 200)
+
+        # 1. Admin bloklaydi (is_active=False)
+        self.assertEqual(
+            self.c.patch(f"/users/{uid}", headers=self.admin_h, json={"is_active": False}).status_code,
+            200,
+        )
+        me_after_block = self.c.get("/auth/me", headers=emp_h)
+        self.assertEqual(me_after_block.status_code, 401)
+        self.assertEqual(self.c.get("/products", headers=emp_h).status_code, 401)
+
+        # 2. Qayta faollashtirib, can_login=False qilinsa ham darhol 401
+        self.c.patch(f"/users/{uid}", headers=self.admin_h, json={"is_active": True, "can_login": False})
+        self.assertEqual(self.c.get("/auth/me", headers=emp_h).status_code, 401)
+
+        # 3. can_login=True qilib arxivlansa (DELETE /users/{id}) ham darhol 401
+        self.c.patch(f"/users/{uid}", headers=self.admin_h, json={"can_login": True})
+        self.assertEqual(self.c.get("/auth/me", headers=emp_h).status_code, 200)
+        self.assertEqual(self.c.delete(f"/users/{uid}", headers=self.admin_h).status_code, 200)
+        self.assertEqual(self.c.get("/auth/me", headers=emp_h).status_code, 401)
+
+
+if __name__ == "__main__":
+    unittest.main()

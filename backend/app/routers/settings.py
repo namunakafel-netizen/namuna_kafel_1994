@@ -231,23 +231,44 @@ DEFAULT_ROLE_PERMISSIONS = {
 }
 
 
-@router.get("/permissions")
-def get_role_permissions(db: Session = Depends(get_db)):
-    """Barcha rollar uchun ruxsatlar matritsasini olish."""
+def load_role_permissions(db: Session) -> dict[str, dict[str, bool]]:
+    """Rollar ruxsatlar matritsasini olish (baza + standart qiymatlar)."""
     setting = db.scalar(select(m.AppSetting).where(m.AppSetting.key == "role_permissions"))
     if not setting or not setting.value:
-        return DEFAULT_ROLE_PERMISSIONS
+        return {k: dict(v) for k, v in DEFAULT_ROLE_PERMISSIONS.items()}
     try:
         data = json.loads(setting.value)
         merged = {k: dict(v) for k, v in DEFAULT_ROLE_PERMISSIONS.items()}
         for r, perms in data.items():
+            if not isinstance(perms, dict):
+                continue
+            clean = {pk: bool(pv) for pk, pv in perms.items()}
             if r in merged:
-                merged[r].update(perms)
+                merged[r].update(clean)
             else:
-                merged[r] = perms
+                merged[r] = clean
         return merged
     except Exception:
-        return DEFAULT_ROLE_PERMISSIONS
+        return {k: dict(v) for k, v in DEFAULT_ROLE_PERMISSIONS.items()}
+
+
+def has_permission(db: Session, user: m.User, key: str) -> bool:
+    if user.role == roles.MASTER:
+        return True
+    perms = load_role_permissions(db)
+    role_map = perms.get(user.role)
+    if role_map is None:
+        return False
+    return bool(role_map.get(key, False))
+
+
+@router.get("/permissions")
+def get_role_permissions(
+    db: Session = Depends(get_db),
+    _: m.User = Depends(get_current_user),
+):
+    """Barcha rollar uchun ruxsatlar matritsasini olish."""
+    return load_role_permissions(db)
 
 
 class PermissionsIn(BaseModel):
@@ -258,7 +279,7 @@ class PermissionsIn(BaseModel):
 def update_role_permissions(
     data: PermissionsIn,
     db: Session = Depends(get_db),
-    user: m.User = Depends(get_current_user),
+    _: m.User = Depends(require_roles(roles.ADMIN, roles.MASTER)),
 ):
     """Rollar ruxsatlarini yangilash (faqat Master va Admin)."""
     setting = db.scalar(select(m.AppSetting).where(m.AppSetting.key == "role_permissions"))

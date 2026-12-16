@@ -204,8 +204,8 @@ def export_sql_backup(
                 "X-Backup-Stats": "; ".join(table_stats),
             },
         )
-    except Exception as e:
-        raise HTTPException(500, f"SQL zaxira nusxasini yaratishda xatolik: {e}")
+    except Exception:
+        raise HTTPException(500, "SQL zaxira nusxasini yaratishda ichki xatolik yuz berdi")
 
 
 @router.get("/excel")
@@ -252,8 +252,8 @@ def export_excel_csv_backup(
             media_type="application/zip",
             headers={"Content-Disposition": f"attachment; filename={filename}"},
         )
-    except Exception as e:
-        raise HTTPException(500, f"Excel ma'lumotlarini yuklashda xatolik: {e}")
+    except Exception:
+        raise HTTPException(500, "Excel ma'lumotlarini yuklashda ichki xatolik yuz berdi")
 
 
 @router.post("/restore")
@@ -355,6 +355,6 @@ async def restore_from_sql(
     except HTTPException:
         db.rollback()
         raise
-    except Exception as e:
+    except Exception:
         db.rollback()
-        raise HTTPException(500, f"Bazani tiklashda xatolik yuz berdi: {e}")
+        raise HTTPException(500, "Bazani tiklashda ichki xatolik yuz berdi")

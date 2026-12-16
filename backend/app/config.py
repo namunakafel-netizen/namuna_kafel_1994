@@ -43,3 +43,8 @@ class Settings:
 
 
 settings = Settings()
+if (
+    settings.secret_key == "dev-only-change-me"
+    and not settings.database_url.startswith("sqlite")
+):
+    print("OGOHLANTIRISH: Production muhitida SECRET_KEY o'rnatilmagan!")
