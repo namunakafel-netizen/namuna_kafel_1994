@@ -66,7 +66,12 @@ def _record_failure(key: str) -> None:
 
 @router.post("/login", response_model=LoginOut)
 def login(data: LoginIn, request: Request, db: Session = Depends(get_db)):
-    client_ip = request.client.host if request.client else "unknown"
+    xff = request.headers.get("x-forwarded-for")
+    client_ip = (
+        xff.split(",")[0].strip()
+        if xff
+        else (request.client.host if request.client else "unknown")
+    )
     rate_key = f"{client_ip}:{data.username.strip().lower()}"
     _check_rate_limit(rate_key)
     try:

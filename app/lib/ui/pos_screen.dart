@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../data/local_image_store.dart';
+import '../data/role_permissions_store.dart';
 import '../data/repositories.dart';
 import '../domain/models.dart';
 import '../state/cart_controller.dart';
@@ -1102,9 +1103,283 @@ class _EmptyState extends StatelessWidget {
 // Savat
 // ---------------------------------------------------------------------------
 
+class _EditPriceDialog extends StatefulWidget {
+  const _EditPriceDialog({required this.line, required this.canViewCost});
+  final CartLine line;
+  final bool canViewCost;
+
+  @override
+  State<_EditPriceDialog> createState() => _EditPriceDialogState();
+}
+
+class _EditPriceDialogState extends State<_EditPriceDialog> {
+  late final TextEditingController _priceCtrl;
+  late final TextEditingController _deductCtrl;
+  double? _exactPrice;
+  String? _err;
+  bool _checking = false;
+
+  double get _base => widget.line.basePrice;
+  double get _qty => widget.line.baseQty > 0 ? widget.line.baseQty : 1.0;
+
+  static String _fmtNum(double v) {
+    final r = v.roundToDouble();
+    if ((v - r).abs() < 0.005) return r.toInt().toString();
+    return v
+        .toStringAsFixed(2)
+        .replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '');
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final current = widget.line.unitPrice;
+    final initialPromo = current < _base ? (_base - current) * _qty : 0.0;
+    _exactPrice = current;
+    _priceCtrl = TextEditingController(text: _fmtNum(current));
+    _deductCtrl = TextEditingController(
+        text: initialPromo > 0.005 ? _fmtNum(initialPromo) : '');
+  }
+
+  @override
+  void dispose() {
+    _priceCtrl.dispose();
+    _deductCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onPriceChanged(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      setState(() {
+        _exactPrice = null;
+        _deductCtrl.text = '';
+        _err = null;
+      });
+      return;
+    }
+    final v = parseInput(trimmed);
+    setState(() {
+      _err = null;
+      _exactPrice = v;
+      if (v != null && v >= 0 && v < _base) {
+        _deductCtrl.text = _fmtNum((_base - v) * _qty);
+      } else {
+        _deductCtrl.text = '';
+      }
+    });
+  }
+
+  void _onDeductChanged(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      setState(() {
+        _exactPrice = _base;
+        _priceCtrl.text = _fmtNum(_base);
+        _err = null;
+      });
+      return;
+    }
+    final d = parseInput(trimmed);
+    if (d == null) {
+      setState(() {
+        _exactPrice = null;
+        _err = null;
+      });
+      return;
+    }
+    final nextPrice = _base - (d / _qty);
+    setState(() {
+      _err = null;
+      _exactPrice = nextPrice;
+      _priceCtrl.text = nextPrice > 0 ? _fmtNum(nextPrice) : '0';
+    });
+  }
+
+  Future<void> _submit() async {
+    if (_checking) return;
+    final val = _exactPrice ?? parseInput(_priceCtrl.text);
+    if (val == null || val <= 0) {
+      final tooHighDeduct = _exactPrice != null && _exactPrice! <= 0;
+      setState(() => _err = tooHighDeduct
+          ? 'Ayriladigan summa jami narxdan kichik bo‘lishi kerak'
+          : 'Narxni to‘g‘ri kiriting');
+      return;
+    }
+    final l = widget.line;
+    bool belowCost = !l.product.isService &&
+        l.product.costPrice > 0 &&
+        val + 0.005 < l.product.costPrice;
+    if (!l.product.isService && l.product.costPrice <= 0) {
+      setState(() => _checking = true);
+      try {
+        final serverRes = await context
+            .read<AppRepositories>()
+            .products
+            .checkPriceBelowCost(l.product.id, val);
+        if (serverRes != null) belowCost = serverRes;
+      } catch (_) {
+      } finally {
+        if (mounted) setState(() => _checking = false);
+      }
+    }
+    if (mounted) {
+      Navigator.pop(context, (price: val, belowCost: belowCost));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = widget.line;
+    final cost = l.product.costPrice;
+    final unit = _u(l.product.unit);
+    final hasMultiQty = (_qty - 1).abs() > 0.001;
+    final curPrice = _exactPrice;
+    final promo = (curPrice != null && curPrice > 0 && curPrice < _base)
+        ? (_base - curPrice) * _qty
+        : 0.0;
+    final belowCost = !l.product.isService &&
+        cost > 0 &&
+        curPrice != null &&
+        curPrice > 0 &&
+        curPrice + 0.005 < cost;
+
+    return AlertDialog(
+      backgroundColor: context.cardColor,
+      surfaceTintColor: Colors.transparent,
+      shape: _dialogShape,
+      title: Text(l.product.name,
+          style: const TextStyle(fontWeight: FontWeight.w700)),
+      content: SizedBox(
+        width: 340,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+            Text(
+              hasMultiQty
+                  ? 'Asosiy narx: ${money(_base)} / $unit  ·  ${qty(_qty)} $unit = ${money(_base * _qty)}'
+                  : 'Asosiy narx: ${money(_base)} / $unit',
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: context.subtextColor),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _priceCtrl,
+              autofocus: true,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r"[0-9.,\s]")),
+              ],
+              decoration: InputDecoration(
+                labelText: 'Sotish narxi (1 $unit uchun)',
+                errorText: _err,
+              ),
+              onChanged: _onPriceChanged,
+              onSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _deductCtrl,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r"[0-9.,\s]")),
+              ],
+              decoration: InputDecoration(
+                labelText: hasMultiQty
+                    ? 'Ayriladigan summa (jami, ${qty(_qty)} $unit)'
+                    : 'Ayriladigan summa',
+                hintText: '0',
+                prefixText: '- ',
+                suffixText: 'so‘m',
+              ),
+              onChanged: _onDeductChanged,
+              onSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              promo > 0
+                  ? 'Aksiya: -${money(_base - curPrice!)} / $unit  ·  jami -${money(promo)} (${qty(_qty)} $unit)'
+                  : 'Narx asosiy narxdan pasaytirilsa, farqi aksiya bo‘lib chegirmaga qo‘shiladi',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: promo > 0 ? FontWeight.w700 : FontWeight.w500,
+                color: promo > 0
+                    ? const Color(0xFFEF4444)
+                    : context.mutedColor,
+              ),
+            ),
+            if (belowCost) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.danger.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                      color: AppColors.danger.withValues(alpha: 0.5)),
+                ),
+                child: Text(
+                  widget.canViewCost
+                      ? '⚠ Tannarxdan (${money(cost)} / $unit) past! Sotuv amalga oshmaydi.'
+                      : '⚠ Narx tannarxdan past! Sotuv amalga oshmaydi.',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.danger,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        ),
+      ),
+      actions: [
+        if (l.manualPrice)
+          TextButton(
+            onPressed: _checking
+                ? null
+                : () => Navigator.pop(context, (price: _base, belowCost: false)),
+            child: const Text('Asosiy narxga qaytarish'),
+          ),
+        TextButton(
+          onPressed: _checking ? null : () => Navigator.pop(context),
+          child: const Text('Bekor qilish'),
+        ),
+        FilledButton(
+            onPressed: _checking ? null : _submit,
+            child: const Text('Saqlash')),
+      ],
+    );
+  }
+}
+
 class _CartPanel extends StatelessWidget {
   const _CartPanel({required this.onSold});
   final VoidCallback onSold;
+
+  /// Qalamcha: shu savdo uchun bir martalik sotish narxi va ayriladigan summa
+  /// (aksiya). Ikkalasi o'zaro proporsional o'zgaradi; tannarxdan past bo'lsa
+  /// mahsulot qizil bo'lib sotuv bloklanadi.
+  Future<void> _editPrice(BuildContext context, CartLine l,
+      {required bool canViewCost}) async {
+    final cart = context.read<CartController>();
+    final result = await showDialog<({double price, bool belowCost})>(
+      context: context,
+      builder: (ctx) => _EditPriceDialog(line: l, canViewCost: canViewCost),
+    );
+    if (result != null) {
+      cart.setManualPrice(l, result.price, serverBelowCost: result.belowCost);
+    }
+  }
 
   Future<void> _editQty(BuildContext context, CartLine l) async {
     final cart = context.read<CartController>();
@@ -1543,8 +1818,20 @@ class _CartPanel extends StatelessWidget {
 
   Future<void> _checkout(BuildContext context) async {
     final cart = context.read<CartController>();
+    if (cart.hasBelowCost) {
+      showMessage(
+        context,
+        'Tannarxdan past narxdagi mahsulot bor — sotuv amalga oshmaydi',
+        error: true,
+      );
+      return;
+    }
     final result = await showDialog<_CheckoutInput>(
-        context: context, builder: (_) => _CheckoutDialog(total: cart.total));
+        context: context,
+        builder: (_) => _CheckoutDialog(
+            total: cart.total,
+            promoDiscount: cart.promoDiscount,
+            lines: cart.lines));
     if (result == null || !context.mounted) return;
     try {
       if (result.discount != null && result.discount! > 0) {
@@ -1587,6 +1874,14 @@ class _CartPanel extends StatelessWidget {
     final cart = context.watch<CartController>();
     final empty = cart.lines.isEmpty;
     final isCompact = MediaQuery.sizeOf(context).width < 500;
+    final user = context.watch<AuthController>().user;
+    // Narxni pasaytirish = chegirma berish: "Erkin chegirma berish" ruxsati kerak
+    final canEditPrice = user == null ||
+        RolePermissionsStore.instance.can(user.role, 'give_discount');
+    final canViewCost = user != null &&
+        RolePermissionsStore.instance.can(user.role, 'view_cost_price');
+    final promo = cart.promoDiscount;
+    final hasBelowCost = cart.hasBelowCost;
     return Container(
       padding: EdgeInsets.all(isCompact ? 14 : 20),
       decoration: _cardBox(radius: 24),
@@ -1833,7 +2128,12 @@ class _CartPanel extends StatelessWidget {
                     _CartLineTile(
                       key: ObjectKey(l),
                       line: l,
+                      canViewCost: canViewCost,
                       onEdit: () => _editQty(context, l),
+                      onEditPrice: canEditPrice
+                          ? () => _editPrice(context, l,
+                              canViewCost: canViewCost)
+                          : null,
                       onCutCalculator: () => _openCutCalculator(context, l),
                       onStoneService: () => _openStoneService(
                           context, l.product,
@@ -1879,6 +2179,17 @@ class _CartPanel extends StatelessWidget {
                               fontSize: 26,
                               fontWeight: FontWeight.w800)),
                     ),
+                    if (promo > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          'Aksiya: -${money(promo)}  (${money(v + promo)} o‘rniga)',
+                          style: const TextStyle(
+                              color: Color(0xFFFCA5A5),
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700),
+                        ),
+                      ),
                     if (v > 0)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
@@ -1894,12 +2205,35 @@ class _CartPanel extends StatelessWidget {
                 );
               },
             ),
+            if (hasBelowCost) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.danger.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                      color: AppColors.danger.withValues(alpha: 0.6)),
+                ),
+                child: const Text(
+                  '⚠ Tannarxdan past narxdagi mahsulot bor — sotuv amalga oshmaydi',
+                  style: TextStyle(
+                    color: Color(0xFFFCA5A5),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed:
-                    (empty || cart.busy) ? null : () => _checkout(context),
+                onPressed: (empty || cart.busy || hasBelowCost)
+                    ? null
+                    : () => _checkout(context),
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.neonLime,
                   foregroundColor: AppColors.ink,
@@ -1933,11 +2267,15 @@ class _CartLineTile extends StatelessWidget {
     super.key,
     required this.line,
     required this.onEdit,
+    this.canViewCost = false,
+    this.onEditPrice,
     this.onCutCalculator,
     this.onStoneService,
   });
   final CartLine line;
+  final bool canViewCost;
   final VoidCallback onEdit;
+  final VoidCallback? onEditPrice;
   final VoidCallback? onCutCalculator;
   final VoidCallback? onStoneService;
 
@@ -1947,6 +2285,7 @@ class _CartLineTile extends StatelessWidget {
     final l = line;
     final p = l.product;
     final short = !p.isService && l.baseQty > p.stock;
+    final belowCost = l.isBelowCost;
     final sub = l.inPachka
         ? '${money(l.unitPrice)} / ${_u(p.unit)}  ·  ${qty(l.baseQty)} ${_u(p.unit)} (${qty(l.quantity)} pachka)'
         : '${money(l.unitPrice)} / ${_u(p.unit)}${l.inDona ? '  ·  ${qty(l.baseQty)} ${_u(p.unit)}' : ''}';
@@ -1964,12 +2303,17 @@ class _CartLineTile extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
         decoration: BoxDecoration(
-          color: context.cardBg,
+          color: belowCost
+              ? (context.isDark
+                  ? const Color(0xFF3B1518)
+                  : const Color(0xFFFEE2E2))
+              : context.cardBg,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-              color: short
+              width: belowCost ? 1.6 : 1.0,
+              color: (short || belowCost)
                   ? AppColors.danger
-                  : context.borderColor.withOpacity(0.6)),
+                  : context.borderColor.withValues(alpha: 0.6)),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
@@ -2016,7 +2360,9 @@ class _CartLineTile extends StatelessWidget {
                             style: TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 14,
-                                color: context.inkColor),
+                                color: belowCost
+                                    ? AppColors.danger
+                                    : context.inkColor),
                           ),
                         ),
                       ],
@@ -2030,7 +2376,13 @@ class _CartLineTile extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                                fontSize: 12, color: context.subtextColor),
+                                fontSize: 12,
+                                fontWeight: belowCost
+                                    ? FontWeight.w700
+                                    : FontWeight.normal,
+                                color: belowCost
+                                    ? AppColors.danger
+                                    : context.subtextColor),
                           ),
                         ),
                         if (p.sortLabel.isNotEmpty ||
@@ -2060,6 +2412,19 @@ class _CartLineTile extends StatelessWidget {
                         ],
                       ],
                     ),
+                    if (l.promoDiscount > 0) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        '🏷 Aksiya: ${money(l.basePrice)} → ${money(l.unitPrice)}  (-${money(l.promoDiscount)})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFEF4444),
+                        ),
+                      ),
+                    ],
                     if (l.cutSpec != null && l.cutSpec!.isNotEmpty) ...[
                       const SizedBox(height: 3),
                       Text(
@@ -2077,6 +2442,17 @@ class _CartLineTile extends StatelessWidget {
                     ],
                   ]),
             ),
+            if (onEditPrice != null)
+              IconButton(
+                tooltip: 'Narxni o‘zgartirish (bir martalik)',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.edit_rounded,
+                    size: 17,
+                    color: (belowCost || l.manualPrice)
+                        ? AppColors.danger
+                        : context.subtextColor),
+                onPressed: onEditPrice,
+              ),
             IconButton(
               tooltip: 'Olib tashlash',
               visualDensity: VisualDensity.compact,
@@ -2212,12 +2588,27 @@ class _CartLineTile extends StatelessWidget {
                     style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 14,
-                        color: context.inkColor),
+                        color: belowCost
+                            ? AppColors.danger
+                            : context.inkColor),
                   ),
                 ),
               ),
             ),
           ]),
+          if (belowCost)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                canViewCost
+                    ? '⚠ Tannarxdan (${money(p.costPrice)}) past — sotuv amalga oshmaydi'
+                    : '⚠ Tannarxdan past — sotuv amalga oshmaydi',
+                style: const TextStyle(
+                    color: AppColors.danger,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700),
+              ),
+            ),
           if (short)
             const Padding(
               padding: EdgeInsets.only(top: 6),
@@ -2315,8 +2706,15 @@ class _CheckoutInput {
 }
 
 class _CheckoutDialog extends StatefulWidget {
-  const _CheckoutDialog({required this.total});
+  const _CheckoutDialog({
+    required this.total,
+    this.promoDiscount = 0,
+    this.lines = const [],
+  });
   final double total;
+  /// Savatda qalamcha bilan pasaytirilgan narxlardan aksiya (total ga allaqachon kiritilgan).
+  final double promoDiscount;
+  final List<CartLine> lines;
   @override
   State<_CheckoutDialog> createState() => _CheckoutDialogState();
 }
@@ -2527,6 +2925,17 @@ class _CheckoutDialogState extends State<_CheckoutDialog> {
     final totalEquivalent =
         paidUsdVal <= 0 ? rawEquivalent.roundToDouble() : rawEquivalent;
     final effTotal = effectiveTotal;
+    if (_discountAmount > 0 && widget.lines.isNotEmpty) {
+      final sim = widget.lines.map((l) => l.copy()).toList();
+      applyCartDiscount(sim, _discountAmount);
+      if (sim.any((l) => l.isBelowCost)) {
+        setState(() {
+          _error =
+              'Chegirma sababli mahsulot narxi tannarxdan pastga tushmoqda — sotuv amalga oshmaydi';
+        });
+        return;
+      }
+    }
     final debt =
         (effTotal - totalEquivalent).clamp(0, double.infinity).toDouble();
     if (_isOrder) {
@@ -2548,8 +2957,10 @@ class _CheckoutDialogState extends State<_CheckoutDialog> {
         ? (paidUsdVal <= 0 ? effTotal.roundToDouble() : effTotal)
         : totalEquivalent;
     final combinedNote = StringBuffer();
-    if (_discountAmount > 0) {
-      combinedNote.write('[Chegirma: ${money(_discountAmount)}]');
+    // Aksiya (qalamcha bilan narx pasaytirish) + qo'lda berilgan chegirma = umumiy chegirma
+    final totalDiscount = _discountAmount + widget.promoDiscount;
+    if (totalDiscount > 0) {
+      combinedNote.write('[Chegirma: ${money(totalDiscount)}]');
     }
     if (_serviceAmount > 0) {
       final svcName = _serviceNoteCtrl.text.trim().isNotEmpty
@@ -2683,9 +3094,9 @@ class _CheckoutDialogState extends State<_CheckoutDialog> {
                     fontSize: 26,
                     fontWeight: FontWeight.w800,
                     color: AppColors.green)),
-            if (_discountAmount > 0)
+            if (_discountAmount > 0 || widget.promoDiscount > 0)
               Text(
-                '(${money(widget.total)})',
+                '(${money(widget.total + widget.promoDiscount)})',
                 style: const TextStyle(
                   fontSize: 15,
                   decoration: TextDecoration.lineThrough,
@@ -4032,10 +4443,21 @@ class _CheckoutDialogState extends State<_CheckoutDialog> {
                                     color: context.inkColor,
                                   ),
                                 ),
+                                if (widget.promoDiscount > 0)
+                                  Text(
+                                    'Aksiya (narx pasaytirildi): -${money(widget.promoDiscount)}',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: Color(0xFFEF4444),
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
                                 Text(
                                   _discountAmount > 0
-                                      ? 'Chegirma: -${money(_discountAmount)} | To‘lanadigan: ${money(effTotal)}'
-                                      : 'Mahsulot summasidan kamaytirib berish',
+                                      ? 'Chegirma: -${money(_discountAmount)}${widget.promoDiscount > 0 ? ' | Umumiy: -${money(_discountAmount + widget.promoDiscount)}' : ''} | To‘lanadigan: ${money(effTotal)}'
+                                      : (widget.promoDiscount > 0
+                                          ? 'Qo‘shimcha chegirma berish mumkin'
+                                          : 'Mahsulot summasidan kamaytirib berish'),
                                   style: TextStyle(
                                     fontSize: 11,
                                     color: _discountAmount > 0

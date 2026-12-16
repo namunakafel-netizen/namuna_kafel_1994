@@ -850,6 +850,11 @@ class CartLine {
   int? cutPieces; // donasi
   String? cutSpec; // masalan: '1.2 × 0.6 m (2 sm, 5 dona)'
   double? unitPriceOverride;
+  /// Sotuvchi kassada qalamcha bilan bir martalik narx qo'ygan (aksiya).
+  /// Xizmatlar narxi ham unitPriceOverride orqali qo'yiladi, shuning uchun alohida belgi.
+  bool manualPrice;
+  /// Serverda tannarx yashirilgan rollar (masalan, kassir) uchun server check-price natijasi.
+  bool serverBelowCost;
 
   CartLine(
     this.product, {
@@ -864,6 +869,8 @@ class CartLine {
     this.cutPieces,
     this.cutSpec,
     this.unitPriceOverride,
+    this.manualPrice = false,
+    this.serverBelowCost = false,
   }) {
     if (product.hasSorts && sort == null) {
       sort = '1.5';
@@ -878,6 +885,22 @@ class CartLine {
   }
 
   double get unitPrice => unitPriceOverride ?? product.priceForSort(sort);
+
+  /// Mahsulotning asosiy (ro'yxatdagi) narxi.
+  double get basePrice => product.priceForSort(sort);
+
+  /// Qo'lda pasaytirilgan narx tufayli berilgan aksiya summasi.
+  double get promoDiscount {
+    if (!manualPrice || unitPriceOverride == null) return 0;
+    final diff = basePrice - unitPriceOverride!;
+    return diff > 0 ? diff * baseQty : 0;
+  }
+
+  /// Sotish narxi mahsulot tannarxidan pastmi (xizmatlardan tashqari).
+  bool get isBelowCost =>
+      !product.isService &&
+      (serverBelowCost ||
+          (product.costPrice > 0 && unitPrice + 0.005 < product.costPrice));
   double get baseQty {
     if (inPachka && product.effectiveBoxM2 != null) {
       return double.parse(
@@ -927,6 +950,8 @@ class CartLine {
         cutPieces: cutPieces,
         cutSpec: cutSpec,
         unitPriceOverride: unitPriceOverride,
+        manualPrice: manualPrice,
+        serverBelowCost: serverBelowCost,
       );
 
   Map<String, dynamic> toJson() => {
@@ -942,6 +967,7 @@ class CartLine {
         'cutPieces': cutPieces,
         'cutSpec': cutSpec,
         'unitPriceOverride': unitPriceOverride,
+        'manualPrice': manualPrice,
       };
 
   factory CartLine.fromJson(Map<String, dynamic> j) {
@@ -960,6 +986,7 @@ class CartLine {
       cutPieces: (j['cutPieces'] as num?)?.toInt(),
       cutSpec: j['cutSpec']?.toString(),
       unitPriceOverride: (j['unitPriceOverride'] as num?)?.toDouble(),
+      manualPrice: j['manualPrice'] == true,
     );
   }
 }

@@ -13,6 +13,11 @@ class ApiAuthRepository implements AuthRepository {
   final ApiClient _api;
 
   @override
+  set onUnauthorized(void Function(String? message)? cb) {
+    _api.onUnauthorized = cb;
+  }
+
+  @override
   Future<AppUser> login(String username, String password, [Role? role]) async {
     final body = <String, dynamic>{
       'username': username,
@@ -47,6 +52,36 @@ class ApiAuthRepository implements AuthRepository {
         return null;
       }
       return session.user;
+    }
+  }
+
+  @override
+  Future<AppUser?> checkSession() async {
+    final session = LocalSessionStore.loadSession();
+    if (_api.token == null && session == null) return null;
+    if (_api.token == null && session != null) {
+      _api.token = session.token;
+    }
+    try {
+      final j = await _api.get('/auth/me');
+      final user = AppUser.fromJson(j as Map<String, dynamic>);
+      if (!user.isActive || !user.canLogin || user.isArchived) {
+        await logout();
+        return null;
+      }
+      if (_api.token != null) {
+        LocalSessionStore.saveSession(token: _api.token!, user: user);
+      }
+      return user;
+    } on ApiException catch (e) {
+      if (e.status == 401 || e.status == 403) {
+        await logout();
+        return null;
+      }
+      return session?.user;
+    } catch (_) {
+      // Tarmoq vaqtincha uzilganda ishlayotgan xodimni tashqariga chiqarmaymiz
+      return session?.user;
     }
   }
 
@@ -136,6 +171,18 @@ class ApiProductRepository implements ProductRepository {
       }
       return null;
     }
+  }
+
+  @override
+  Future<bool?> checkPriceBelowCost(int productId, double price) async {
+    try {
+      final j = await _api.get(
+        '/products/$productId/check-price',
+        query: {'price': '$price'},
+      );
+      if (j is Map) return j['below_cost'] == true;
+    } catch (_) {}
+    return null;
   }
 
   @override

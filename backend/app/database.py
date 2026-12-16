@@ -1,3 +1,4 @@
+import os
 import ssl
 
 from sqlalchemy import create_engine
@@ -10,8 +11,9 @@ if settings.database_url.startswith("sqlite"):
     _connect_args["check_same_thread"] = False
 elif "mysql" in settings.database_url and ("aivencloud.com" in settings.database_url or "ssl" in settings.database_url.lower()):
     ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
+    if os.getenv("DB_SSL_INSECURE") == "1":
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
     _connect_args["ssl"] = ctx
 
 engine = create_engine(

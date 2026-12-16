@@ -556,6 +556,13 @@ def revenue_breakdown(
     return result
 
 
+def _csv_safe(val: object) -> str:
+    s = str(val or "").replace(";", " ").replace("\r", " ").replace("\n", " ").strip()
+    if s and s[0] in ("=", "+", "-", "@", "\t"):
+        return f"'{s}"
+    return s
+
+
 @router.get("/finance/export")
 def export_transactions_csv(
     date_from: date | None = None,
@@ -580,8 +587,10 @@ def export_transactions_csv(
         dt_str = t.date.strftime("%d.%m.%Y %H:%M")
         t_type = "Kirim" if t.type == "income" else "Chiqim"
         method_str = "Naqd" if t.payment_method == "cash" else ("Karta" if t.payment_method == "card" else "Bank")
-        clean_note = (t.note or "").replace(";", " ")
-        lines.append(f"{i};{dt_str};{t_type};{t.category};{method_str};{int(t.amount)};{clean_note};{t.created_by_name or ''}")
+        clean_cat = _csv_safe(t.category)
+        clean_note = _csv_safe(t.note)
+        clean_author = _csv_safe(t.created_by_name)
+        lines.append(f"{i};{dt_str};{t_type};{clean_cat};{method_str};{int(t.amount)};{clean_note};{clean_author}")
 
         if t.type == "income":
             total_in += t.amount

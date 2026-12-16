@@ -108,8 +108,7 @@ class KafelApp extends StatelessWidget {
               builder: (context, child) {
                 return Consumer2<AuthController, AppLockController>(
                   builder: (ctx, auth, appLock, _) {
-                    if (auth.user != null &&
-                        appLock.currentUser?.id != auth.user?.id) {
+                    if (appLock.currentUser?.id != auth.user?.id) {
                       WidgetsBinding.instance.addPostFrameCallback((_) {
                         appLock.syncUser(auth.user);
                       });

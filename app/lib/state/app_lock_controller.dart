@@ -98,8 +98,7 @@ class AppLockController extends ChangeNotifier with WidgetsBindingObserver {
   /// PIN kodni tekshirish va qulfni ochish
   bool unlock(String enteredPin) {
     if (_currentUser == null) return false;
-    final savedPin = LocalSecurityStore.getPin(_currentUser!.id);
-    if (savedPin == enteredPin.trim()) {
+    if (LocalSecurityStore.verifyPin(_currentUser!.id, enteredPin)) {
       _completeUnlock();
       return true;
     }

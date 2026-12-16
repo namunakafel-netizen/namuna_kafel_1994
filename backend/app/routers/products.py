@@ -16,6 +16,7 @@ from ..database import get_db
 from ..deps import get_current_user, require_roles
 from ..schemas import ProductIn, ProductOut, ProductUpdate
 from ..services.stock import add_movement, get_stock, stock_map
+from .settings import has_permission
 
 router = APIRouter(prefix="/products", tags=["products"])
 
@@ -23,7 +24,7 @@ UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "uploads" / "produc
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def to_out(p: m.Product, stock) -> ProductOut:
+def to_out(p: m.Product, stock, *, hide_cost: bool = False) -> ProductOut:
     return ProductOut(
         id=p.id,
         name=p.name,
@@ -39,7 +40,7 @@ def to_out(p: m.Product, stock) -> ProductOut:
         box_m2=getattr(p, 'box_m2', None),
         min_stock=getattr(p, 'min_stock', Decimal(15)) if getattr(p, 'min_stock', None) is not None else Decimal(15),
         price=p.price,
-        cost_price=p.cost_price,
+        cost_price=Decimal(0) if hide_cost else p.cost_price,
         sort=getattr(p, 'sort', None),
         has_sorts=getattr(p, 'has_sorts', False) or False,
         color=getattr(p, 'color', None),
@@ -61,7 +62,7 @@ def to_out(p: m.Product, stock) -> ProductOut:
 @router.get("", response_model=list[ProductOut])
 @router.get("/", response_model=list[ProductOut])
 def list_products(response: Response, q: str | None = None, category: str | None = None, db: Session = Depends(get_db),
-                  _: m.User = Depends(get_current_user)):
+                  user: m.User = Depends(get_current_user)):
     t0 = time.time()
     stmt = select(m.Product).where(m.Product.is_active.is_(True)).order_by(m.Product.name)
     if category:
@@ -74,7 +75,8 @@ def list_products(response: Response, q: str | None = None, category: str | None
     t1 = time.time()
     stocks = stock_map(db)
     t2 = time.time()
-    res = [to_out(p, stocks.get(p.id, 0)) for p in prods]
+    hide_cost = not has_permission(db, user, "view_cost_price")
+    res = [to_out(p, stocks.get(p.id, 0), hide_cost=hide_cost) for p in prods]
     t3 = time.time()
     timing_str = f"prods={t1-t0:.3f}s, stocks={t2-t1:.3f}s, to_out={t3-t2:.3f}s"
     response.headers["X-Debug-Timing"] = timing_str
@@ -83,12 +85,30 @@ def list_products(response: Response, q: str | None = None, category: str | None
 
 
 @router.get("/by-code/{code}", response_model=ProductOut)
-def by_code(code: str, db: Session = Depends(get_db), _: m.User = Depends(get_current_user)):
+def by_code(code: str, db: Session = Depends(get_db), user: m.User = Depends(get_current_user)):
     p = db.scalar(select(m.Product).where(
         m.Product.is_active.is_(True), or_(m.Product.qr_code == code, m.Product.sku == code)))
     if p is None:
         raise HTTPException(404, "Mahsulot topilmadi")
-    return to_out(p, get_stock(db, p.id))
+    hide_cost = not has_permission(db, user, "view_cost_price")
+    return to_out(p, get_stock(db, p.id), hide_cost=hide_cost)
+
+
+@router.get("/{product_id}/check-price")
+def check_sell_price(
+    product_id: int,
+    price: float,
+    db: Session = Depends(get_db),
+    _: m.User = Depends(get_current_user),
+):
+    """Tannarx raqamini ochmasdan sotish narxi tannarxdan past emasligini tekshiradi."""
+    p = db.get(m.Product, product_id)
+    if p is None:
+        raise HTTPException(404, "Mahsulot topilmadi")
+    is_service = (p.category or "").strip().lower() == "xizmat"
+    cost = Decimal(str(p.cost_price or 0))
+    below = (not is_service) and cost > Decimal(0) and Decimal(str(price)) < cost
+    return {"below_cost": below}
 
 
 def _validate_image_upload(file: UploadFile) -> bytes:

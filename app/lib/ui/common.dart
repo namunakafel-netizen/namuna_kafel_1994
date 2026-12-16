@@ -358,24 +358,32 @@ class NotImplementedView extends StatelessWidget {
 Color getStoneColor(String? colorName) {
   if (colorName == null) return Colors.grey;
   final c = colorName.trim().toLowerCase();
-  if (c.contains('qora') || c.contains('black') || c.contains('dark'))
+  if (c.contains('qora') || c.contains('black') || c.contains('dark')) {
     return const Color(0xFF1E293B);
+  }
   if (c.contains('oq') || c.contains('white')) return const Color(0xFFF1F5F9);
   if (c.contains('ko‘k') ||
       c.contains("ko'k") ||
       c.contains('kok') ||
-      c.contains('blue')) return const Color(0xFF2563EB);
-  if (c.contains('kulrang') || c.contains('grey') || c.contains('gray'))
+      c.contains('blue')) {
+    return const Color(0xFF2563EB);
+  }
+  if (c.contains('kulrang') || c.contains('grey') || c.contains('gray')) {
     return const Color(0xFF64748B);
-  if (c.contains('bej') || c.contains('beige') || c.contains('krem'))
+  }
+  if (c.contains('bej') || c.contains('beige') || c.contains('krem')) {
     return const Color(0xFFD4B996);
-  if (c.contains('yashil') || c.contains('green'))
+  }
+  if (c.contains('yashil') || c.contains('green')) {
     return const Color(0xFF10B981);
+  }
   if (c.contains('qizil') || c.contains('red')) return const Color(0xFFEF4444);
-  if (c.contains('jigarrang') || c.contains('brown'))
+  if (c.contains('jigarrang') || c.contains('brown')) {
     return const Color(0xFF854D0E);
-  if (c.contains('sariq') || c.contains('yellow'))
+  }
+  if (c.contains('sariq') || c.contains('yellow')) {
     return const Color(0xFFF59E0B);
+  }
   return const Color(0xFF64748B);
 }
 

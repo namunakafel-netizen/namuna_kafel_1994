@@ -43,81 +43,89 @@ import 'master_permissions_screen.dart';
 import '../core/brand.dart';
 
 class _Dest {
+  final String key;
   final String label;
   final IconData icon;
   final Widget Function() build;
   final bool isGeneral;
   final String actionLabel;
-  const _Dest(this.label, this.icon, this.build,
+  const _Dest(this.key, this.label, this.icon, this.build,
       {this.isGeneral = false, this.actionLabel = 'Qo‘shish'});
 }
 
 List<_Dest> _destinationsFor(Role role,
-    {void Function(int index)? onNavigate, AppUser? currentUser}) {
+    {void Function(String section)? onNavigate, AppUser? currentUser}) {
   final isHead = role == Role.boshliq;
-  final dash = _Dest('Asosiy oyna', Icons.grid_view_rounded,
+  final dash = _Dest('dashboard', 'Asosiy oyna', Icons.grid_view_rounded,
       () => DashboardScreen(onNavigate: onNavigate),
       actionLabel: '');
-  const pos = _Dest('Savdo (POS)', Icons.point_of_sale_rounded, PosScreen.new,
+  const pos = _Dest(
+      'pos', 'Savdo (POS)', Icons.point_of_sale_rounded, PosScreen.new,
       actionLabel: '');
   final orders = _Dest(
+    'orders',
     'Buyurtmalar',
     Icons.assignment_rounded,
-    () => OrdersScreen(onNewOrder: () {
-      final posIdx = (role == Role.admin || role == Role.boshliq) ? 1 : 0;
-      onNavigate?.call(posIdx);
-    }),
+    () => OrdersScreen(onNewOrder: () => onNavigate?.call('pos')),
     actionLabel: '',
   );
   final deliveries = _Dest(
+    'deliveries',
     role == Role.haydovchi ? 'Mening Yetkazmalarim' : 'Yetkazib berish',
     Icons.local_shipping_rounded,
     () => DeliveriesScreen(currentUser: currentUser),
     actionLabel: '',
   );
   const salesHistory = _Dest(
+    'sales',
     'Savdolar',
     Icons.receipt_long_rounded,
     SalesHistoryScreen.new,
     actionLabel: '',
   );
   final customers = _Dest(
+    'customers',
     'Mijozlar',
     Icons.people_alt_rounded,
     CustomersScreen.new,
     actionLabel: '',
   );
   const debts = _Dest(
-      'Nasiyalar', Icons.pending_actions_rounded, DebtsScreen.new,
+      'debts', 'Nasiyalar', Icons.pending_actions_rounded, DebtsScreen.new,
       actionLabel: 'Qarz undirish');
   final purchases = _Dest(
+    'purchases',
     'Xaridlar',
     Icons.shopping_bag_rounded,
     PurchasesScreen.new,
     actionLabel: '',
   );
   final finance = _Dest(
+    'finance',
     'Moliya',
     Icons.account_balance_wallet_rounded,
     FinanceScreen.new,
     actionLabel: '',
   );
   final products = _Dest(
-      'Mahsulotlar', Icons.inventory_2_rounded, ProductsScreen.new,
+      'products', 'Mahsulotlar', Icons.inventory_2_rounded, ProductsScreen.new,
       actionLabel: '');
-  final stock = _Dest('Ombor', Icons.warehouse_rounded,
+  final stock = _Dest('stock', 'Ombor', Icons.warehouse_rounded,
       () => StockScreen(currentUser: currentUser),
       actionLabel: '');
   final isManager = role == Role.admin || role == Role.ishBoshqaruvchi;
   final prod = _Dest(
+    'production',
     'Ishlab chiqarish',
     Icons.precision_manufacturing_rounded,
     ProductionScreen.new,
     actionLabel: '',
   );
-  final staff = _Dest('Xodimlar', Icons.badge_rounded, UsersScreen.new,
+  final staff = _Dest(
+      'users', 'Xodimlar', Icons.badge_rounded, UsersScreen.new,
       isGeneral: true, actionLabel: '');
   final cams = _Dest(
+      'cameras',
       'Kameralar',
       Icons.videocam_rounded,
       () => const NotImplementedView(
@@ -128,6 +136,7 @@ List<_Dest> _destinationsFor(Role role,
 
   if (role == Role.master) {
     const masterPanel = _Dest(
+      'master',
       'Ruxsatlar Matritsasi',
       Icons.admin_panel_settings_rounded,
       MasterPermissionsScreen.new,
@@ -174,6 +183,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   final _searchCtrl = TextEditingController();
   List<AppNotification> _notifications = [];
   Timer? _notifTimer;
+  Timer? _sessionTimer;
   bool _isSearchOpen = false;
   bool _sidebarOpen = true;
 
@@ -240,6 +250,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
     RolePermissionsStore.instance.addListener(_onPermsChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _verifySession();
       _loadNotifications();
       _checkPinSetup();
       _saveWorkState();
@@ -250,10 +261,25 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _notifTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted) _loadNotifications();
     });
+    // Admin xodimni bloklasa <= 3 soniyada avtomatik chiqarib login so'rash
+    _sessionTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (mounted) _verifySession();
+    });
+  }
+
+  Future<void> _verifySession() async {
+    if (!mounted) return;
+    try {
+      await context.read<AuthController>().verifySession();
+    } catch (_) {}
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _verifySession();
+      return;
+    }
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused) {
@@ -346,17 +372,39 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     RolePermissionsStore.instance.removeListener(_onPermsChanged);
     HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     _notifTimer?.cancel();
+    _sessionTimer?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
 
+  void _navigateToSection(String section) {
+    final dests = _destinationsFor(widget.user.role, currentUser: widget.user);
+    final candidates = switch (section) {
+      'sales' => const ['sales', 'finance', 'pos'],
+      'finance' => const ['finance', 'sales'],
+      'debts' => const ['debts', 'customers', 'sales'],
+      'products' => const ['products', 'stock'],
+      'stock' => const ['stock', 'products'],
+      'production' => const ['production', 'stock'],
+      'pos' => const ['pos'],
+      'orders' => const ['orders', 'sales'],
+      _ => [section],
+    };
+    for (final key in candidates) {
+      final idx = dests.indexWhere((d) => d.key == key);
+      if (idx >= 0) {
+        setState(() {
+          _index = idx;
+        });
+        _saveWorkState();
+        return;
+      }
+    }
+  }
+
   void _onAction(String label) async {
-    final dests = _destinationsFor(widget.user.role, onNavigate: (i) {
-      setState(() {
-        _index = i;
-      });
-      _saveWorkState();
-    }, currentUser: widget.user);
+    final dests = _destinationsFor(widget.user.role,
+        onNavigate: _navigateToSection, currentUser: widget.user);
     final cur = dests[_index];
     final repos = context.read<AppRepositories>();
 
@@ -908,12 +956,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (_isSearchOpen) return;
     _isSearchOpen = true;
 
-    final dests = _destinationsFor(widget.user.role, onNavigate: (i) {
-      setState(() {
-        _index = i;
-      });
-      _saveWorkState();
-    }, currentUser: widget.user);
+    final dests = _destinationsFor(widget.user.role,
+        onNavigate: _navigateToSection, currentUser: widget.user);
 
     showDialog(
       context: context,
@@ -922,8 +966,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         dests: dests,
         userRole: widget.user.role,
         onNavigate: (destLabel, {String? filterQuery}) {
-          final idx = dests.indexWhere(
+          var idx = dests.indexWhere(
               (d) => d.label.toLowerCase().startsWith(destLabel.toLowerCase()));
+          if (idx < 0 && destLabel.toLowerCase() == 'savdolar') {
+            idx = dests.indexWhere((d) => d.key == 'pos');
+          }
           if (idx >= 0) {
             setState(() {
               _index = idx;
@@ -978,12 +1025,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       });
     }
 
-    final dests = _destinationsFor(widget.user.role, onNavigate: (i) {
-      setState(() {
-        _index = i;
-      });
-      _saveWorkState();
-    }, currentUser: widget.user);
+    final dests = _destinationsFor(widget.user.role,
+        onNavigate: _navigateToSection, currentUser: widget.user);
     if (_index >= dests.length) _index = 0;
 
     final width = MediaQuery.sizeOf(context).width;
@@ -1624,8 +1667,8 @@ class _VaultSidebar extends StatelessWidget {
                         onTap: () => onSelect(i),
                       ),
                     _VaultNavItem(
-                      dest: const _Dest(
-                          'Sozlamalar', Icons.settings_rounded, SizedBox.shrink,
+                      dest: const _Dest('settings', 'Sozlamalar',
+                          Icons.settings_rounded, SizedBox.shrink,
                           isGeneral: true),
                       selected: false,
                       onTap: onOpenSettings,
@@ -2002,7 +2045,7 @@ class _GlobalSearchDialogState extends State<_GlobalSearchDialog> {
           icon: Icons.point_of_sale_rounded,
           iconColor: const Color(0xFF059669),
           iconBg: const Color(0xFFECFDF5),
-          destLabel: 'Savdo (POS)',
+          destLabel: 'Savdolar',
           filterQuery: s.customerName,
         ));
       }
