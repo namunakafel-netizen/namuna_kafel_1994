@@ -114,13 +114,14 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(r.status_code, 400)
 
     def test_product_image_upload(self):
-        # 1. Rasm faylini yuklash
-        fake_image = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x01\x00`\x00`\x00\x00"
+        # 1. Rasm faylini yuklash (bazada doimiy saqlash uchun Data URI qaytadi)
+        fake_jpg = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x01\x00`\x00`\x00\x00"
+        fake_png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00"
         r = self.c.post("/products/upload-image", headers=self.h,
-                        files={"file": ("granit.jpg", fake_image, "image/jpeg")})
+                        files={"file": ("granit.jpg", fake_jpg, "image/jpeg")})
         self.assertEqual(r.status_code, 200)
         img_url = r.json()["image_url"]
-        self.assertTrue(img_url.startswith("/uploads/products/"))
+        self.assertTrue(img_url.startswith("data:image/jpeg;base64,"))
 
         # 2. Yangi mahsulotni ushbu rasm bilan yaratish
         r = self.c.post("/products", headers=self.h, json={
@@ -132,9 +133,9 @@ class ApiTest(unittest.TestCase):
 
         # 3. Mavjud mahsulotga to'g'ridan-to'g'ri rasm yuklash
         r = self.c.post(f"/products/{created['id']}/image", headers=self.h,
-                        files={"file": ("granit_new.png", fake_image, "image/png")})
+                        files={"file": ("granit_new.png", fake_png, "image/png")})
         self.assertEqual(r.status_code, 200)
-        self.assertTrue(r.json()["image_url"].endswith(".png"))
+        self.assertTrue(r.json()["image_url"].startswith("data:image/png;base64,"))
 
     def test_attendance_and_salary_calculation(self):
         # 1. Yangi xodim maoshi bilan
