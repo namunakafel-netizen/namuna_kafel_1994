@@ -1,15 +1,19 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from starlette.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from .config import settings
-from .database import Base, engine, ensure_migrations
+from .database import Base, SessionLocal, engine, ensure_migrations
+from .models import User
+from .security import decode_token_claims, verify_file_signature
 from .routers import (
     attendance,
+    audit,
     auth,
     backup,
     customers,
@@ -26,7 +30,8 @@ from .routers import (
 )
 
 uploads_dir = Path(__file__).resolve().parent.parent / "uploads"
-uploads_dir.mkdir(parents=True, exist_ok=True)
+(uploads_dir / "products").mkdir(parents=True, exist_ok=True)
+(uploads_dir / "customers").mkdir(parents=True, exist_ok=True)
 
 
 @asynccontextmanager
@@ -70,21 +75,73 @@ app = FastAPI(
     openapi_url=None,
 )
 app.add_middleware(GZipMiddleware, minimum_size=500)
-app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins,
-                   allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "Origin"],
+)
 
 
 @app.middleware("http")
-async def security_headers_middleware(request, call_next):
+async def security_headers_middleware(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["X-Permitted-Cross-Domain-Policies"] = "none"
+    if not request.url.path.startswith("/uploads/products"):
+        response.headers.setdefault("Cache-Control", "no-store")
     return response
 
-app.mount("/uploads", StaticFiles(directory=str(uploads_dir)), name="uploads")
 
-for r in (auth, users, products, stock, customers, sales, production, finance, notifications, attendance, deliveries, settings_router, backup, maintenance):
+@app.get("/uploads/customers/{filename:path}")
+def get_protected_customer_upload(
+    filename: str,
+    request: Request,
+    exp: int | None = None,
+    sig: str | None = None,
+):
+    """Mijoz / pasport rasmlari faqat avtorizatsiya yoki imzolangan URL orqali beriladi."""
+    if ".." in filename or filename.startswith("/") or "\\" in filename:
+        raise HTTPException(400, "Noto'g'ri fayl yo'li")
+    rel_url = f"/uploads/customers/{filename}"
+    authorized = False
+    if exp is not None and sig:
+        authorized = verify_file_signature(rel_url, exp, sig, settings.secret_key)
+    if not authorized:
+        auth_hdr = request.headers.get("authorization") or ""
+        if auth_hdr.lower().startswith("bearer "):
+            token = auth_hdr.split(" ", 1)[1].strip()
+            claims = decode_token_claims(token, settings.secret_key)
+            if claims and claims.get("typ", "access") == "access":
+                try:
+                    with SessionLocal() as db:
+                        u = db.get(User, int(claims["sub"]))
+                        if (
+                            u is not None
+                            and u.is_active
+                            and getattr(u, "can_login", True)
+                            and not getattr(u, "is_archived", False)
+                            and int(claims.get("ver", 1)) == int(getattr(u, "token_version", 1) or 1)
+                        ):
+                            authorized = True
+                except Exception:
+                    authorized = False
+    if not authorized:
+        raise HTTPException(401, "Kirish talab qilinadi")
+    customers_root = (uploads_dir / "customers").resolve()
+    target = (customers_root / filename).resolve()
+    if not target.is_relative_to(customers_root) or not target.is_file():
+        raise HTTPException(404, "Fayl topilmadi")
+    return FileResponse(target, headers={"Cache-Control": "private, no-store"})
+
+
+app.mount("/uploads/products", StaticFiles(directory=str(uploads_dir / "products")), name="uploads_products")
+
+for r in (auth, audit, users, products, stock, customers, sales, production, finance, notifications, attendance, deliveries, settings_router, backup, maintenance):
     app.include_router(r.router)
 
 
@@ -93,9 +150,8 @@ def root():
     return {
         "title": "Namuna Kafel API",
         "status": "online",
-        "docs": "/docs",
         "ping": "/ping",
-        "version": "2.1-optimized",
+        "version": "2.2-hardened",
     }
 
 

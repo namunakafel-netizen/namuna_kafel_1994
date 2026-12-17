@@ -2,9 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'api_client.dart';
-import 'local_storage_service.dart';
 import '../core/brand.dart';
+import 'api_client.dart';
+import 'local_session_store.dart';
+import 'local_storage_service.dart';
 
 /// Mahsulot va mijoz rasmlarini lokal xotirada keshda saqlash va sinxronlash.
 ///
@@ -147,7 +148,14 @@ class LocalImageStore {
 
     try {
       final client = http.Client();
-      final res = await client.get(Uri.parse(resolved)).timeout(const Duration(seconds: 15));
+      final headers = <String, String>{};
+      if (resolved.contains('/uploads/customers/')) {
+        final tok = LocalSessionStore.loadSession()?.token;
+        if (tok != null && tok.isNotEmpty) {
+          headers['Authorization'] = 'Bearer $tok';
+        }
+      }
+      final res = await client.get(Uri.parse(resolved), headers: headers).timeout(const Duration(seconds: 15));
       client.close();
       if (res.statusCode == 200 && res.bodyBytes.length > 50) {
         final filename = _urlToFilename(resolved);

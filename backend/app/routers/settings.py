@@ -1,12 +1,12 @@
 import json
 import os
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 
 from ..database import get_db
-from ..deps import get_current_user, require_roles
+from ..deps import get_client_ip, get_current_user, log_audit, require_roles
 from .. import roles
 from .. import models as m
 
@@ -278,8 +278,9 @@ class PermissionsIn(BaseModel):
 @router.post("/permissions")
 def update_role_permissions(
     data: PermissionsIn,
+    request: Request,
     db: Session = Depends(get_db),
-    _: m.User = Depends(require_roles(roles.ADMIN, roles.MASTER)),
+    admin: m.User = Depends(require_roles(roles.ADMIN, roles.MASTER)),
 ):
     """Rollar ruxsatlarini yangilash (faqat Master va Admin)."""
     setting = db.scalar(select(m.AppSetting).where(m.AppSetting.key == "role_permissions"))
@@ -289,5 +290,6 @@ def update_role_permissions(
         db.add(setting)
     else:
         setting.value = val
+    log_audit(db, action="permissions_update", actor=admin, target="role_permissions", ip=get_client_ip(request))
     db.commit()
     return {"status": "ok", "permissions": data.permissions}

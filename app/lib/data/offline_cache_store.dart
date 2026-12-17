@@ -2,8 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'local_storage_service.dart';
 import '../core/brand.dart';
+import '../core/local_crypto.dart';
+import 'local_storage_service.dart';
 
 /// Namuna Kafel Oflayn Kesh va Ma'lumotlar ombori.
 /// Android, Windows va Vebda ma'lumotlar xotirada doimiy saqlanadi.
@@ -33,16 +34,22 @@ class OfflineCacheStore {
   static String? _readString(String filename) {
     try {
       final key = 'kafel_cache_$filename';
-      final val = LocalStorageService.getString(key);
-      if (val != null && val.trim().isNotEmpty) return val;
-      final f = _getFile(filename);
-      if (f != null && f.existsSync()) {
-        final text = f.readAsStringSync();
-        if (text.trim().isNotEmpty) {
-          LocalStorageService.setString(key, text);
-          return text;
+      var raw = LocalStorageService.getString(key);
+      if (raw == null || raw.trim().isEmpty) {
+        final f = _getFile(filename);
+        if (f != null && f.existsSync()) {
+          raw = f.readAsStringSync();
+          if (raw.trim().isNotEmpty) {
+            LocalStorageService.setString(key, raw);
+          }
         }
       }
+      if (raw == null || raw.trim().isEmpty) return null;
+      final plain = LocalCrypto.unsealText(raw);
+      if (plain != null && !LocalCrypto.isSealed(raw)) {
+        _writeString(filename, plain);
+      }
+      return plain;
     } catch (_) {}
     return null;
   }
@@ -50,10 +57,11 @@ class OfflineCacheStore {
   static void _writeString(String filename, String content) {
     try {
       final key = 'kafel_cache_$filename';
-      LocalStorageService.setString(key, content);
+      final sealed = LocalCrypto.sealText(content);
+      LocalStorageService.setString(key, sealed);
       final f = _getFile(filename);
       if (f != null) {
-        f.writeAsStringSync(content);
+        f.writeAsStringSync(sealed);
       }
     } catch (_) {}
   }

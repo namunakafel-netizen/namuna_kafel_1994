@@ -33,8 +33,24 @@ class UserOut(ORM):
 
 class LoginOut(BaseModel):
     access_token: str
+    refresh_token: str | None = None
     token_type: str = "bearer"
     user: UserOut
+
+
+class RefreshIn(BaseModel):
+    refresh_token: str = Field(min_length=10)
+
+
+class AuditLogOut(ORM):
+    id: int
+    actor_id: int | None = None
+    actor_name: str | None = None
+    action: str
+    target: str | None = None
+    ip: str | None = None
+    details: str | None = None
+    created_at: datetime
 
 
 class UserCreate(BaseModel):

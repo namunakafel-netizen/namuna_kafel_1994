@@ -15,8 +15,26 @@ class ApiClient {
   ApiClient(this.baseUrl) : _client = http.Client();
   String baseUrl;
   String? token;
+  String? refreshToken;
   void Function(String? message)? onUnauthorized;
+  Future<bool> Function()? onRefreshSession;
+  Future<bool>? _refreshInFlight;
   final http.Client _client;
+
+  Future<bool> _tryRefreshOnce() async {
+    final cb = onRefreshSession;
+    if (cb == null) return false;
+    if (_refreshInFlight != null) return _refreshInFlight!;
+    final fut = cb();
+    _refreshInFlight = fut;
+    try {
+      return await fut;
+    } finally {
+      if (identical(_refreshInFlight, fut)) {
+        _refreshInFlight = null;
+      }
+    }
+  }
 
   Future<dynamic> get(String path, {Map<String, String>? query}) => _send('GET', path, query: query);
   Future<dynamic> post(String path, {Object? body}) => _send('POST', path, body: body);
@@ -109,7 +127,13 @@ class ApiClient {
     return '$base$path';
   }
 
-  Future<dynamic> _send(String method, String path, {Map<String, String>? query, Object? body}) async {
+  Future<dynamic> _send(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+    bool retriedAfterRefresh = false,
+  }) async {
     baseUrl = AppConfig.apiBaseUrl;
     final uri = Uri.parse('$baseUrl$path').replace(queryParameters: query);
     final req = http.Request(method, uri)
@@ -123,6 +147,18 @@ class ApiClient {
       res = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 35)));
     } on Exception {
       throw ApiException('Serverga ulanib bo‘lmadi. Internet va server manzilini tekshiring.');
+    }
+
+    if (res.statusCode == 401 &&
+        !retriedAfterRefresh &&
+        token != null &&
+        !path.startsWith('/auth/login') &&
+        !path.startsWith('/auth/refresh') &&
+        !path.startsWith('/auth/logout')) {
+      final refreshed = await _tryRefreshOnce();
+      if (refreshed) {
+        return _send(method, path, query: query, body: body, retriedAfterRefresh: true);
+      }
     }
 
     final text = utf8.decode(res.bodyBytes);
