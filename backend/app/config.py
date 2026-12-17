@@ -33,7 +33,8 @@ class Settings:
 
     database_url: str = _raw_db
     secret_key: str = os.getenv("SECRET_KEY", "dev-only-change-me")
-    token_minutes: int = int(os.getenv("TOKEN_MINUTES", "720"))
+    token_minutes: int = int(os.getenv("TOKEN_MINUTES", "60"))
+    refresh_minutes: int = int(os.getenv("REFRESH_MINUTES", "43200"))  # 30 kun
     admin_username: str = os.getenv("ADMIN_USERNAME", "admin")
     # Faqat bo'sh bazani boshlang'ich to'ldirishda ishlatiladi; berilmasa tasodifiy parol
     admin_password: str = os.getenv("ADMIN_PASSWORD") or secrets.token_urlsafe(24)
@@ -43,6 +44,11 @@ class Settings:
 
 
 settings = Settings()
+
+# Ishlab chiqarish (Render / production) muhitida standart dev kalit bilan ishga tushirish taqiqlanadi
+_is_prod = bool(os.getenv("RENDER") or os.getenv("ENVIRONMENT", "").lower() in ("prod", "production"))
+if _is_prod and (settings.secret_key == "dev-only-change-me" or len(settings.secret_key) < 24):
+    raise RuntimeError("XAVFSIZLIK XATOSI: Ishlab chiqarish muhitida kuchli SECRET_KEY (>= 24 belgi) majburiy!")
 if (
     settings.secret_key == "dev-only-change-me"
     and not settings.database_url.startswith("sqlite")

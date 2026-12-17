@@ -8,10 +8,12 @@ from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import text, inspect
 
+from ..config import settings
 from ..database import get_db, engine
 from ..deps import require_roles
 from .. import roles
 from .. import models as m
+from ..security import sign_text_hmac, verify_text_hmac
 
 router = APIRouter(prefix="/backup", tags=["backup"])
 
@@ -56,6 +58,8 @@ def _format_sql_value(val, dialect="postgresql"):
 
 
 _COMPLETE_MARK = "-- Zaxiralash muvaffaqiyatli yakunlandi!"
+_HMAC_PREFIX = "-- HMAC-SHA256: "
+_HMAC_RE = re.compile(r"\n-- HMAC-SHA256: ([0-9a-fA-F]{64})\s*$")
 _STMT_RE = re.compile(r'^(DELETE\s+FROM|INSERT\s+INTO)\s+["`]?(\w+)["`]?', re.I)
 
 
@@ -92,12 +96,19 @@ def _split_sql(sql: str, dialect: str) -> list[str]:
 
 
 def _parse_backup(sql_text: str, dialect: str) -> tuple[list[str], list[str]]:
-    """Faqat to'liq va shu dastur yaratgan zaxirani qabul qiladi: (o'chiriladigan jadvallar, INSERT lar)."""
-    if _COMPLETE_MARK not in sql_text:
+    """Faqat to'liq, shu dastur yaratgan va HMAC imzosi tasdiqlangan zaxirani qabul qiladi."""
+    m_sig = _HMAC_RE.search(sql_text)
+    if not m_sig:
+        raise HTTPException(400, "Zaxira fayli raqamli imzosiz (HMAC). Hech narsa o'zgartirilmadi.")
+    body_without_sig = sql_text[: m_sig.start()] + "\n"
+    sig_hex = m_sig.group(1)
+    if not verify_text_hmac(body_without_sig, sig_hex, settings.secret_key):
+        raise HTTPException(400, "Zaxira fayli raqamli imzosi (HMAC) noto'g'ri yoki fayl o'zgartirilgan!")
+    if _COMPLETE_MARK not in body_without_sig:
         raise HTTPException(400, "Bu to'liq StoneX zaxirasi emas. Hech narsa o'zgartirilmadi.")
     deletes: set[str] = set()
     inserts: list[str] = []
-    for stmt in _split_sql(sql_text, dialect):
+    for stmt in _split_sql(body_without_sig, dialect):
         if re.match(r"^(SET|PRAGMA)\s", stmt, re.I):
             continue  # FK rejimini server o'zi boshqaradi
         mt = _STMT_RE.match(stmt)
@@ -195,13 +206,16 @@ def export_sql_backup(
 
         out.write(f"-- Zaxiralash muvaffaqiyatli yakunlandi! Jami jadvallar soni: {len(table_stats)}\n")
 
-        sql_content = out.getvalue()
+        sql_body = out.getvalue()
+        sig_hex = sign_text_hmac(sql_body, settings.secret_key)
+        sql_content = f"{sql_body}{_HMAC_PREFIX}{sig_hex}\n"
         return Response(
             content=sql_content,
             media_type="application/sql",
             headers={
                 "Content-Disposition": f"attachment; filename={filename}",
                 "X-Backup-Stats": "; ".join(table_stats),
+                "X-Backup-Hmac": sig_hex,
             },
         )
     except Exception:

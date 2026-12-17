@@ -4,11 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:namuna_kafel_erp/core/local_crypto.dart';
 import 'package:namuna_kafel_erp/data/local_security_store.dart';
+import 'package:namuna_kafel_erp/data/local_session_store.dart';
 import 'package:namuna_kafel_erp/data/local_storage_service.dart';
+import 'package:namuna_kafel_erp/data/offline_cache_store.dart';
 import 'package:namuna_kafel_erp/data/mock_repositories.dart';
 import 'package:namuna_kafel_erp/data/repositories.dart';
 import 'package:namuna_kafel_erp/data/work_state_store.dart';
+import 'package:namuna_kafel_erp/domain/models.dart';
 import 'package:namuna_kafel_erp/state/app_lock_controller.dart';
 import 'package:namuna_kafel_erp/state/auth_controller.dart';
 import 'package:namuna_kafel_erp/state/cart_controller.dart';
@@ -38,15 +42,19 @@ void main() {
     await LocalStorageService.init();
   });
 
-  test('PIN kodlar ochiq matnda emas, faqat xesh ko‘rinishida saqlanadi', () {
+  test('PIN kodlar ochiq matnda emas, shifrlangan va xesh ko‘rinishida saqlanadi', () {
     const uid = 98765;
     LocalSecurityStore.removePin(uid);
     LocalSecurityStore.savePin(userId: uid, pin: '4829', enabled: true);
 
     final raw = LocalStorageService.getString('namuna_kafel_security_v1') ?? '';
+    expect(raw, startsWith('enc\$v1\$'));
     expect(raw, isNot(contains('4829')));
-    expect(raw, contains('pin_hash'));
-    expect(raw, contains('s256\$'));
+    expect(raw, isNot(contains('pin_hash')));
+    final unsealed = LocalCrypto.unsealText(raw) ?? '';
+    expect(unsealed, isNot(contains('4829')));
+    expect(unsealed, contains('pin_hash'));
+    expect(unsealed, contains('s256\$'));
 
     expect(LocalSecurityStore.verifyPin(uid, '4829'), isTrue);
     expect(LocalSecurityStore.verifyPin(uid, '1234'), isFalse);
@@ -55,7 +63,7 @@ void main() {
     LocalSecurityStore.removePin(uid);
   });
 
-  test('Eski ochiq matnli PIN avtomatik xeshga o‘tkaziladi', () {
+  test('Eski ochiq matnli PIN avtomatik xeshga va shifrga o‘tkaziladi', () {
     const uid = 98766;
     final seeded = jsonEncode({
       'pins': {
@@ -66,9 +74,50 @@ void main() {
 
     expect(LocalSecurityStore.verifyPin(uid, '7319'), isTrue);
     final migrated = LocalStorageService.getString('namuna_kafel_security_v1') ?? '';
+    expect(migrated, startsWith('enc\$v1\$'));
     expect(migrated, isNot(contains('7319')));
-    expect(migrated, contains('pin_hash'));
+    final unsealed = LocalCrypto.unsealText(migrated) ?? '';
+    expect(unsealed, isNot(contains('7319')));
+    expect(unsealed, contains('pin_hash'));
     LocalSecurityStore.removePin(uid);
+  });
+
+  test('Sessiya, oflayn kesh va PIN blokirovkasi shifrlangan va buzilishdan himoyalangan', () {
+    const uid = 98767;
+    LocalSecurityStore.removePin(uid);
+    LocalSecurityStore.savePin(userId: uid, pin: '5511', enabled: true);
+
+    // 5 marta xato PIN -> vaqtinchalik bloklanadi va to'g'ri PIN ham qabul qilinmaydi
+    for (var i = 0; i < 5; i++) {
+      expect(LocalSecurityStore.verifyPin(uid, '9999'), isFalse);
+    }
+    expect(LocalSecurityStore.remainingLockSeconds(uid), greaterThan(0));
+    expect(LocalSecurityStore.verifyPin(uid, '5511'), isFalse);
+    LocalSecurityStore.removePin(uid);
+
+    // Sessiya va oflayn kesh shifrlanishi + buzilgan shifr rad etilishi
+    final sealedSample = LocalCrypto.sealText('{"secret":"jwt_123"}');
+    expect(sealedSample, startsWith('enc\$v1\$'));
+    expect(LocalCrypto.unsealText(sealedSample), '{"secret":"jwt_123"}');
+    final tampered = '${sealedSample.substring(0, sealedSample.length - 4)}AAAA';
+    expect(LocalCrypto.unsealText(tampered), isNull);
+
+    const user = AppUser(id: uid, username: 'test_sec', fullName: 'Test Sec', role: Role.kassir, isActive: true);
+    LocalSessionStore.saveSession(token: 'SECRET_ACCESS_TOKEN_XYZ', refreshToken: 'SECRET_REFRESH_ABC', user: user);
+    final rawSess = LocalStorageService.getString('namuna_kafel_session_v1') ?? '';
+    expect(rawSess, startsWith('enc\$v1\$'));
+    expect(rawSess, isNot(contains('SECRET_ACCESS_TOKEN_XYZ')));
+    expect(rawSess, isNot(contains('SECRET_REFRESH_ABC')));
+    final loaded = LocalSessionStore.loadSession();
+    expect(loaded?.token, 'SECRET_ACCESS_TOKEN_XYZ');
+    expect(loaded?.refreshToken, 'SECRET_REFRESH_ABC');
+    LocalSessionStore.clearSession();
+
+    OfflineCacheStore.saveProducts([{'id': 1, 'name': 'Maxfiy Kafel'}]);
+    final rawCache = LocalStorageService.getString('kafel_cache_products_cache.json') ?? '';
+    expect(rawCache, startsWith('enc\$v1\$'));
+    expect(rawCache, isNot(contains('Maxfiy Kafel')));
+    expect(OfflineCacheStore.loadProducts().first['name'], 'Maxfiy Kafel');
   });
 
   testWidgets('Admin xodimni bloklaganda 5 soniyaga yetmasdan ilovadan chiqarilib login so‘raladi', (tester) async {

@@ -80,6 +80,12 @@ def ensure_migrations():
     from sqlalchemy import inspect, text
     inspector = inspect(engine)
     table_names = inspector.get_table_names()
+    if "users" in table_names:
+        u_columns = [c["name"] for c in inspector.get_columns("users")]
+        with engine.begin() as conn:
+            if "token_version" not in u_columns:
+                conn.execute(text("ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 1"))
+                conn.execute(text("UPDATE users SET token_version = 1 WHERE token_version IS NULL"))
     if "products" in table_names:
         columns = [c["name"] for c in inspector.get_columns("products")]
         with engine.begin() as conn:

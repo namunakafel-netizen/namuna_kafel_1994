@@ -203,11 +203,87 @@ class SecurityHardeningTest(unittest.TestCase):
         self.c.patch(f"/users/{uid}", headers=self.admin_h, json={"is_active": True, "can_login": False})
         self.assertEqual(self.c.get("/auth/me", headers=emp_h).status_code, 401)
 
-        # 3. can_login=True qilib arxivlansa (DELETE /users/{id}) ham darhol 401
+        # Bloklangandan keyin eski token qayta yoqilganda ham o'lik bo'lib qoladi (token_version)
         self.c.patch(f"/users/{uid}", headers=self.admin_h, json={"can_login": True})
-        self.assertEqual(self.c.get("/auth/me", headers=emp_h).status_code, 200)
-        self.assertEqual(self.c.delete(f"/users/{uid}", headers=self.admin_h).status_code, 200)
         self.assertEqual(self.c.get("/auth/me", headers=emp_h).status_code, 401)
+
+        # Yangi login qilib kirgach, arxivlansa (DELETE /users/{id}) yana darhol 401 bo'ladi
+        relogin = self.c.post("/auth/login", json={"username": "temp_emp", "password": "parol12345"})
+        self.assertEqual(relogin.status_code, 200)
+        emp_h2 = {"Authorization": f"Bearer {relogin.json()['access_token']}"}
+        self.assertEqual(self.c.get("/auth/me", headers=emp_h2).status_code, 200)
+        self.assertEqual(self.c.delete(f"/users/{uid}", headers=self.admin_h).status_code, 200)
+        self.assertEqual(self.c.get("/auth/me", headers=emp_h2).status_code, 401)
+
+    def test_logout_refresh_headers_uploads_and_audit_logs(self):
+        # 1. Xavfsizlik sarlavhalari va root da docs yashirilgani
+        root_res = self.c.get("/")
+        self.assertEqual(root_res.status_code, 200)
+        self.assertNotIn("docs", root_res.json())
+        self.assertIn("max-age=", root_res.headers.get("strict-transport-security", ""))
+        self.assertEqual(root_res.headers.get("x-frame-options"), "DENY")
+        self.assertEqual(root_res.headers.get("x-content-type-options"), "nosniff")
+        self.assertIn("no-store", root_res.headers.get("cache-control", ""))
+
+        # 2. Refresh va Logout token_version bekor qilishi
+        created = self.c.post(
+            "/users",
+            headers=self.admin_h,
+            json={"username": "sec_refresh", "full_name": "Refresh User", "password": "KuchliParol99!", "role": "kassir"},
+        )
+        self.assertEqual(created.status_code, 201)
+        lres = self.c.post("/auth/login", json={"username": "sec_refresh", "password": "KuchliParol99!"})
+        self.assertEqual(lres.status_code, 200)
+        body = lres.json()
+        acc = body["access_token"]
+        ref = body["refresh_token"]
+        self.assertTrue(ref)
+
+        # Access token /auth/refresh da o'tmaydi, refresh token esa /auth/me da o'tmaydi
+        self.assertEqual(self.c.post("/auth/refresh", json={"refresh_token": acc}).status_code, 401)
+        self.assertEqual(self.c.get("/auth/me", headers={"Authorization": f"Bearer {ref}"}).status_code, 401)
+
+        # Refresh orqali yangi access token olish
+        ref_res = self.c.post("/auth/refresh", json={"refresh_token": ref})
+        self.assertEqual(ref_res.status_code, 200)
+        acc2 = ref_res.json()["access_token"]
+        self.assertEqual(self.c.get("/auth/me", headers={"Authorization": f"Bearer {acc2}"}).status_code, 200)
+
+        # Logout oldingi barcha access va refresh tokenlarni o'chiradi
+        self.assertEqual(self.c.post("/auth/logout", headers={"Authorization": f"Bearer {acc2}"}).status_code, 200)
+        self.assertEqual(self.c.get("/auth/me", headers={"Authorization": f"Bearer {acc2}"}).status_code, 401)
+        self.assertEqual(self.c.get("/auth/me", headers={"Authorization": f"Bearer {acc}"}).status_code, 401)
+        self.assertEqual(self.c.post("/auth/refresh", json={"refresh_token": ref}).status_code, 401)
+
+        # 3. Himoyalangan mijoz rasmlari (/uploads/customers/...)
+        png_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+        up = self.c.post(
+            "/customers/upload-image",
+            headers=self.admin_h,
+            files={"file": ("id.png", png_bytes, "image/png")},
+        )
+        self.assertEqual(up.status_code, 200)
+        signed_url = up.json()["image_url"]
+        raw_url = signed_url.split("?", 1)[0]
+        self.assertEqual(self.c.get(raw_url).status_code, 401)
+        self.assertEqual(self.c.get(f"{raw_url}?exp=9999999999&sig=bad").status_code, 401)
+        self.assertEqual(self.c.get(signed_url).status_code, 200)
+        self.assertEqual(self.c.get(raw_url, headers=self.kassir_h).status_code, 200)
+
+        # 4. Audit logs faqat Admin/Master uchun
+        self.assertEqual(self.c.get("/audit-logs", headers=self.kassir_h).status_code, 403)
+        logs = self.c.get("/audit-logs?limit=20", headers=self.admin_h)
+        self.assertEqual(logs.status_code, 200)
+        self.assertTrue(any(row["action"] == "logout" for row in logs.json()))
+
+        # 5. Zaxira HMAC imzo tekshiruvi
+        dump = self.c.get("/backup/sql", headers=self.admin_h).text
+        self.assertIn("-- HMAC-SHA256:", dump)
+        tampered = dump.replace("NAMUNA KAFEL ERP", "BUZILGAN NOM")
+        self.assertEqual(
+            self.c.post("/backup/restore", headers=self.admin_h, files={"file": ("t.sql", tampered.encode())}).status_code,
+            400,
+        )
 
 
 if __name__ == "__main__":

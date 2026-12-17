@@ -2,10 +2,159 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-/// Lokal PIN kodlarni xavfsiz (salt + ko'p bosqichli SHA-256) xeshlash.
-/// Tashqi paketlarsiz sof Dart implementatsiyasi (FIPS 180-4 SHA-256).
+import '../data/local_storage_service.dart';
+import 'brand.dart';
+import 'dpapi_bridge_stub.dart' if (dart.library.ffi) 'dpapi_bridge_io.dart';
+
+/// Lokal PIN kodlarni xavfsiz (salt + ko'p bosqichli SHA-256) xeshlash va
+/// sessiya/kesh ma'lumotlarini Encrypt-then-MAC (SHA-256-CTR + HMAC-SHA256 + Windows DPAPI)
+/// orqali shifrlash. Tashqi kripto paketlarsiz sof Dart implementatsiyasi.
 class LocalCrypto {
   static const int _pinRounds = 5000;
+  static const String _encPrefix = 'enc\$v1\$';
+  static const String _masterPrefKey = 'kafel_device_mk_v1';
+  static Uint8List? _cachedMasterKey;
+
+  static void resetMasterKeyForTest() {
+    _cachedMasterKey = null;
+  }
+
+  static bool isSealed(String text) => text.trimLeft().startsWith(_encPrefix);
+
+  static Uint8List _getOrCreateMasterKey() {
+    if (_cachedMasterKey != null) return _cachedMasterKey!;
+
+    String? encoded = LocalStorageService.getString(_masterPrefKey);
+    if (encoded == null || encoded.trim().isEmpty) {
+      encoded = DpapiBridge.readKeyFile(Brand.storageFolder);
+      if (encoded != null && encoded.isNotEmpty) {
+        LocalStorageService.setString(_masterPrefKey, encoded);
+      }
+    }
+
+    if (encoded != null && encoded.isNotEmpty) {
+      final decoded = _decodeStoredMasterKey(encoded);
+      if (decoded != null && decoded.length == 32) {
+        _cachedMasterKey = decoded;
+        return decoded;
+      }
+    }
+
+    final rng = Random.secure();
+    final fresh = Uint8List.fromList(List<int>.generate(32, (_) => rng.nextInt(256)));
+    String toStore;
+    final dpapiProtected = DpapiBridge.protect(fresh);
+    if (dpapiProtected != null) {
+      toStore = 'dpapi\$${base64UrlEncode(dpapiProtected)}';
+    } else {
+      toStore = 'raw\$${base64UrlEncode(fresh)}';
+    }
+    LocalStorageService.setString(_masterPrefKey, toStore);
+    DpapiBridge.writeKeyFile(Brand.storageFolder, toStore);
+    _cachedMasterKey = fresh;
+    return fresh;
+  }
+
+  static Uint8List? _decodeStoredMasterKey(String encoded) {
+    try {
+      final trimmed = encoded.trim();
+      if (trimmed.startsWith('dpapi\$')) {
+        final blob = base64Url.decode(trimmed.substring('dpapi\$'.length));
+        return DpapiBridge.unprotect(Uint8List.fromList(blob));
+      }
+      if (trimmed.startsWith('raw\$')) {
+        return Uint8List.fromList(base64Url.decode(trimmed.substring('raw\$'.length)));
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static Uint8List hmacSha256(List<int> key, List<int> data) {
+    const blockSize = 64;
+    var k = key.length > blockSize ? sha256Bytes(key) : Uint8List.fromList(key);
+    final paddedKey = Uint8List(blockSize)..setAll(0, k);
+    final iPad = Uint8List(blockSize);
+    final oPad = Uint8List(blockSize);
+    for (var i = 0; i < blockSize; i++) {
+      iPad[i] = paddedKey[i] ^ 0x36;
+      oPad[i] = paddedKey[i] ^ 0x5c;
+    }
+    final inner = sha256Bytes([...iPad, ...data]);
+    return sha256Bytes([...oPad, ...inner]);
+  }
+
+  static Uint8List _ctrCrypt(Uint8List encKey, List<int> nonce, List<int> input) {
+    final out = Uint8List(input.length);
+    var offset = 0;
+    var counter = 0;
+    while (offset < input.length) {
+      final block = sha256Bytes([
+        ...encKey,
+        ...nonce,
+        (counter >> 24) & 0xff,
+        (counter >> 16) & 0xff,
+        (counter >> 8) & 0xff,
+        counter & 0xff,
+      ]);
+      final take = (input.length - offset < block.length) ? input.length - offset : block.length;
+      for (var i = 0; i < take; i++) {
+        out[offset + i] = input[offset + i] ^ block[i];
+      }
+      offset += take;
+      counter++;
+    }
+    return out;
+  }
+
+  /// Matnni autentifikatsiya qilingan shifrga aylantiradi (`enc$v1$...`).
+  static String sealText(String plaintext, {List<int>? customMasterKey}) {
+    final master = customMasterKey != null
+        ? sha256Bytes(customMasterKey)
+        : _getOrCreateMasterKey();
+    final encKey = sha256Bytes([...master, ...utf8.encode('enc-v1')]);
+    final macKey = sha256Bytes([...master, ...utf8.encode('mac-v1')]);
+
+    final rng = Random.secure();
+    final nonce = Uint8List.fromList(List<int>.generate(16, (_) => rng.nextInt(256)));
+    final plainBytes = utf8.encode(plaintext);
+    final cipher = _ctrCrypt(encKey, nonce, plainBytes);
+    final tag = hmacSha256(macKey, [...nonce, ...cipher]);
+    return '$_encPrefix${base64UrlEncode(nonce)}\$${base64UrlEncode(cipher)}\$${base64UrlEncode(tag)}';
+  }
+
+  /// Shifrlangan matnni imzoni tekshirgan holda ochadi.
+  /// Agar eski versiyadan qolgan ochiq JSON bo'lsa, moslik uchun uni qaytaradi.
+  /// Agar imzo buzilgan (o'zgartirilgan) bo'lsa, `null` qaytaradi.
+  static String? unsealText(String stored, {List<int>? customMasterKey}) {
+    final trimmed = stored.trim();
+    if (trimmed.isEmpty) return null;
+    if (!trimmed.startsWith(_encPrefix)) {
+      return stored;
+    }
+    final parts = trimmed.split('\$');
+    if (parts.length != 5) return null;
+    try {
+      final nonce = base64Url.decode(parts[2]);
+      final cipher = base64Url.decode(parts[3]);
+      final actualTag = base64Url.decode(parts[4]);
+      if (nonce.length != 16 || actualTag.length != 32) return null;
+
+      final master = customMasterKey != null
+          ? sha256Bytes(customMasterKey)
+          : _getOrCreateMasterKey();
+      final encKey = sha256Bytes([...master, ...utf8.encode('enc-v1')]);
+      final macKey = sha256Bytes([...master, ...utf8.encode('mac-v1')]);
+
+      final expectedTag = hmacSha256(macKey, [...nonce, ...cipher]);
+      if (!constantTimeEquals(expectedTag, actualTag)) {
+        return null;
+      }
+      final plainBytes = _ctrCrypt(encKey, nonce, cipher);
+      return utf8.decode(plainBytes);
+    } catch (_) {
+      return null;
+    }
+  }
 
   static String hashPin(String pin) {
     final rng = Random.secure();

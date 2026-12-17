@@ -9,12 +9,38 @@ import 'offline_sync_engine.dart';
 import 'repositories.dart';
 
 class ApiAuthRepository implements AuthRepository {
-  ApiAuthRepository(this._api);
+  ApiAuthRepository(this._api) {
+    _api.onRefreshSession = _refreshSession;
+  }
   final ApiClient _api;
 
   @override
   set onUnauthorized(void Function(String? message)? cb) {
     _api.onUnauthorized = cb;
+  }
+
+  Future<bool> _refreshSession() async {
+    final session = LocalSessionStore.loadSession();
+    final refToken = _api.refreshToken ?? session?.refreshToken;
+    if (refToken == null || refToken.isEmpty) return false;
+    try {
+      final j = await _api.post('/auth/refresh', body: {'refresh_token': refToken});
+      final access = j['access_token'] as String?;
+      final newRefresh = j['refresh_token'] as String?;
+      final userJson = j['user'] as Map<String, dynamic>?;
+      if (access == null || access.isEmpty || userJson == null) return false;
+      final user = AppUser.fromJson(userJson);
+      _api.token = access;
+      _api.refreshToken = newRefresh ?? refToken;
+      LocalSessionStore.saveSession(
+        token: access,
+        refreshToken: _api.refreshToken,
+        user: user,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   @override
@@ -26,9 +52,11 @@ class ApiAuthRepository implements AuthRepository {
     if (role != null) body['role'] = role.code;
     final j = await _api.post('/auth/login', body: body);
     final token = j['access_token'] as String;
+    final refreshToken = j['refresh_token'] as String?;
     _api.token = token;
+    _api.refreshToken = refreshToken;
     final user = AppUser.fromJson(j['user'] as Map<String, dynamic>);
-    LocalSessionStore.saveSession(token: token, user: user);
+    LocalSessionStore.saveSession(token: token, refreshToken: refreshToken, user: user);
     OfflineSyncEngine.instance.init(_api);
     OfflineSyncEngine.instance.preloadDataAsync(_api);
     return user;
@@ -39,12 +67,17 @@ class ApiAuthRepository implements AuthRepository {
     final session = LocalSessionStore.loadSession();
     if (session == null) return null;
     _api.token = session.token;
+    _api.refreshToken = session.refreshToken;
     OfflineSyncEngine.instance.init(_api);
     OfflineSyncEngine.instance.preloadDataAsync(_api);
     try {
       final j = await _api.get('/auth/me');
       final user = AppUser.fromJson(j as Map<String, dynamic>);
-      LocalSessionStore.saveSession(token: session.token, user: user);
+      LocalSessionStore.saveSession(
+        token: _api.token ?? session.token,
+        refreshToken: _api.refreshToken ?? session.refreshToken,
+        user: user,
+      );
       return user;
     } catch (e) {
       if (e is ApiException && (e.status == 401 || e.status == 403)) {
@@ -61,6 +94,7 @@ class ApiAuthRepository implements AuthRepository {
     if (_api.token == null && session == null) return null;
     if (_api.token == null && session != null) {
       _api.token = session.token;
+      _api.refreshToken = session.refreshToken;
     }
     try {
       final j = await _api.get('/auth/me');
@@ -70,7 +104,11 @@ class ApiAuthRepository implements AuthRepository {
         return null;
       }
       if (_api.token != null) {
-        LocalSessionStore.saveSession(token: _api.token!, user: user);
+        LocalSessionStore.saveSession(
+          token: _api.token!,
+          refreshToken: _api.refreshToken ?? session?.refreshToken,
+          user: user,
+        );
       }
       return user;
     } on ApiException catch (e) {
@@ -87,7 +125,13 @@ class ApiAuthRepository implements AuthRepository {
 
   @override
   Future<void> logout() async {
+    if (_api.token != null) {
+      try {
+        await _api.post('/auth/logout').timeout(const Duration(seconds: 4));
+      } catch (_) {}
+    }
     _api.token = null;
+    _api.refreshToken = null;
     LocalSessionStore.clearSession();
   }
 }
