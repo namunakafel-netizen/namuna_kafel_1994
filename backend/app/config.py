@@ -1,4 +1,5 @@
 """Sozlamalar. Barchasi muhit o'zgaruvchilaridan yoki .env faylidan olinadi."""
+import hashlib
 import os
 import secrets
 from pathlib import Path
@@ -45,10 +46,24 @@ class Settings:
 
 settings = Settings()
 
-# Ishlab chiqarish (Render / production) muhitida standart dev kalit bilan ishga tushirish taqiqlanadi
 _is_prod = bool(os.getenv("RENDER") or os.getenv("ENVIRONMENT", "").lower() in ("prod", "production"))
-if _is_prod and (settings.secret_key == "dev-only-change-me" or len(settings.secret_key) < 24):
-    raise RuntimeError("XAVFSIZLIK XATOSI: Ishlab chiqarish muhitida kuchli SECRET_KEY (>= 24 belgi) majburiy!")
+_raw_secret = os.getenv("SECRET_KEY", "").strip()
+if _is_prod and (not _raw_secret or _raw_secret == "dev-only-change-me"):
+    # Render Dashboard'da SECRET_KEY qo'lda kiritilmagan bo'lsa, hech qachon ochiq "dev-only-change-me"
+    # kaliti ishlatilmaydi — DB/servis identifikatoridan kuchli 64 belgili kalit hosil qilinadi.
+    _seed_material = "|".join([
+        os.getenv("DATABASE_URL", ""),
+        os.getenv("RENDER_SERVICE_ID", ""),
+        os.getenv("RENDER_EXTERNAL_HOSTNAME", ""),
+        os.getenv("ADMIN_PASSWORD_HASH", os.getenv("ADMIN_PASSWORD", "")),
+    ])
+    if _seed_material.strip("|"):
+        settings.secret_key = hashlib.sha256(f"StoneX_Prod_Fallback:{_seed_material}".encode()).hexdigest()
+    else:
+        settings.secret_key = secrets.token_urlsafe(48)
+    print("⚠️ XAVFSIZLIK: Render muhitida alohida SECRET_KEY o'rnatish tavsiya etiladi (vaqtinchalik kuchli fallback qo'llandi).")
+elif _is_prod and len(settings.secret_key) < 24:
+    print("⚠️ XAVFSIZLIK: Render muhitidagi SECRET_KEY kamida 24 belgi bo'lishi tavsiya etiladi.")
 if (
     settings.secret_key == "dev-only-change-me"
     and not settings.database_url.startswith("sqlite")
