@@ -285,6 +285,38 @@ class SecurityHardeningTest(unittest.TestCase):
             400,
         )
 
+    def test_backup_device_token_is_backup_only_and_revocable(self):
+        self.assertEqual(self.c.post("/backup/device-token", headers=self.kassir_h).status_code, 403)
+        created = self.c.post("/users", headers=self.admin_h, json={
+            "username": "zaxira_admin", "full_name": "Z", "password": "KuchliParol99!", "role": "admin"})
+        self.assertEqual(created.status_code, 201)
+        lres = self.c.post("/auth/login", json={"username": "zaxira_admin", "password": "KuchliParol99!"})
+        own_h = {"Authorization": f"Bearer {lres.json()['access_token']}"}
+        token = self.c.post("/backup/device-token", headers=own_h).json()["token"]
+        dev_h = {"Authorization": f"Bearer {token}"}
+
+        # Faqat zaxira olishga yaraydi, boshqa hech narsaga
+        dump = self.c.get("/backup/auto", headers=dev_h)
+        self.assertEqual(dump.status_code, 200)
+        self.assertIn("-- HMAC-SHA256:", dump.text)
+        for path in ("/auth/me", "/backup/sql", "/backup/excel", "/products", "/users"):
+            self.assertEqual(self.c.get(path, headers=dev_h).status_code, 401, path)
+        self.assertEqual(self.c.post("/auth/refresh", json={"refresh_token": token}).status_code, 401)
+        self.assertEqual(self.c.post(
+            "/backup/restore", headers=dev_h, files={"file": ("b.sql", dump.content)}).status_code, 401)
+
+        # Oddiy sessiya tokenlari bu yo'ldan o'tmaydi
+        for h in ({}, self.kassir_h, self.admin_h):
+            self.assertEqual(self.c.get("/backup/auto", headers=h).status_code, 401)
+
+        # Admin chiqib ketsa ham ishlaydi, paroli almashsa bekor bo'ladi
+        self.assertEqual(self.c.post("/auth/logout", headers=own_h).status_code, 200)
+        self.assertEqual(self.c.get("/backup/auto", headers=dev_h).status_code, 200)
+        with SessionLocal() as db:
+            db.get(m.User, created.json()["id"]).password_hash = hash_password("YangiParol88!")
+            db.commit()
+        self.assertEqual(self.c.get("/backup/auto", headers=dev_h).status_code, 401)
+
 
 if __name__ == "__main__":
     unittest.main()

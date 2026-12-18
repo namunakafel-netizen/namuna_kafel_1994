@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import 'core/theme.dart';
+import 'data/auto_backup_service.dart';
 import 'data/local_company_store.dart';
 import 'data/local_storage_service.dart';
 import 'data/repositories.dart';
@@ -27,6 +28,7 @@ void main() async {
   _syncCompanyInfo();
   final repos = buildRepositories();
   runApp(KafelApp(repos: repos));
+  AutoBackupService.instance.start();
 }
 
 Future<void> _syncCompanyInfo() async {
