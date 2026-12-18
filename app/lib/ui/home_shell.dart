@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../core/config.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
+import '../data/auto_backup_service.dart';
 import '../data/local_company_store.dart';
 import '../data/local_printer_store.dart';
 import '../data/repositories.dart';
@@ -265,6 +266,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _sessionTimer = Timer.periodic(const Duration(seconds: 3), (_) {
       if (mounted) _verifySession();
     });
+    // Kunlik avtomatik zaxira main() da ishga tushadi va kim kirganiga bog'liq emas
+    AutoBackupService.instance.onFailure = (msg) {
+      if (mounted) showMessage(context, msg, error: true);
+    };
+    if (widget.user.role == Role.admin || widget.user.role == Role.master) {
+      AutoBackupService.instance.adminSignedIn();
+    }
   }
 
   Future<void> _verifySession() async {
@@ -373,6 +381,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     _notifTimer?.cancel();
     _sessionTimer?.cancel();
+    AutoBackupService.instance
+      ..onFailure = null
+      ..adminSignedOut();
     _searchCtrl.dispose();
     super.dispose();
   }

@@ -1,19 +1,21 @@
 import io
 import csv
+import hashlib
 import re
 import zipfile
 from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from fastapi.responses import Response, StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from sqlalchemy import text, inspect
 
 from ..config import settings
 from ..database import get_db, engine
-from ..deps import require_roles
+from ..deps import _bearer, get_client_ip, log_audit, require_roles
 from .. import roles
 from .. import models as m
-from ..security import sign_text_hmac, verify_text_hmac
+from ..security import create_token, decode_token_claims, sign_text_hmac, verify_text_hmac
 
 router = APIRouter(prefix="/backup", tags=["backup"])
 
@@ -220,6 +222,62 @@ def export_sql_backup(
         )
     except Exception:
         raise HTTPException(500, "SQL zaxira nusxasini yaratishda ichki xatolik yuz berdi")
+
+
+# Kompyuterdagi avtomatik zaxira uchun alohida token: kassir kirganda ham ishlaydi, lekin
+# faqat /backup/auto ga yaraydi. Admin paroli almashsa yoki hisobi yopilsa bekor bo'ladi.
+_DEVICE_TOKEN_MINUTES = 365 * 24 * 60
+
+
+def _device_token_version(user: m.User) -> int:
+    return int(hashlib.sha256(user.password_hash.encode()).hexdigest()[:12], 16)
+
+
+def _backup_device_user(
+    creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    db: Session = Depends(get_db),
+) -> m.User:
+    denied = HTTPException(401, "Avtomatik zaxira ruxsati bekor qilingan. Admin uni qayta yoqishi kerak.")
+    claims = decode_token_claims(creds.credentials, settings.secret_key) if creds else None
+    if claims is None or claims.get("typ") != "backup":
+        raise denied
+    user = db.get(m.User, int(claims["sub"]))
+    if (
+        user is None
+        or user.role not in (roles.ADMIN, roles.MASTER)
+        or not user.is_active
+        or not user.can_login
+        or user.is_archived
+        or claims.get("ver") != _device_token_version(user)
+    ):
+        raise denied
+    return user
+
+
+@router.post("/device-token")
+def create_device_token(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: m.User = Depends(_admin_only),
+):
+    """Shu kompyuterga faqat zaxira olish huquqini beradi."""
+    token = create_token(
+        str(user.id), settings.secret_key, _DEVICE_TOKEN_MINUTES,
+        token_version=_device_token_version(user), token_type="backup",
+    )
+    log_audit(db, action="backup_device_token", actor=user, ip=get_client_ip(request), commit=True)
+    return {"token": token}
+
+
+@router.get("/auto")
+def export_auto_backup(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: m.User = Depends(_backup_device_user),
+):
+    """Kunlik avtomatik zaxira (qurilma tokeni bilan)."""
+    log_audit(db, action="backup_auto", actor=user, ip=get_client_ip(request), commit=True)
+    return export_sql_backup(db=db, user=user)
 
 
 @router.get("/excel")
