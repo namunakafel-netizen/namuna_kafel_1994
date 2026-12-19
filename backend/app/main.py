@@ -151,7 +151,7 @@ def root():
         "title": "Namuna Kafel API",
         "status": "online",
         "ping": "/ping",
-        "version": "2.2-hardened",
+        "version": "2.3-cancelled-debts",
     }
 
 
