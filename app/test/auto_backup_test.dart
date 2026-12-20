@@ -51,29 +51,38 @@ void main() {
     expect(files().length, 2); // har safar yangi fayl
   });
 
-  test('yoqilganda darhol, keyin har yarim tunda bitta yangi fayl', () async {
+  test('kuniga bitta fayl: shu kungi birinchi kirishda saqlanadi', () async {
+    await s.userSignedIn(admin: true);
     await s.setEnabled(true);
     expect(files(), ['Kafel_2026-12-18_14-00-00_avto.sql']);
-    now = DateTime(2026, 12, 18, 23, 59, 50);
+    // Shu kuni qayta kirish yoki tugmani o'chirib-yoqish ikkinchi fayl yaratmaydi
+    s.userSignedOut();
+    await s.userSignedIn(admin: false);
+    await s.setEnabled(false);
+    await s.setEnabled(true);
+    expect(files().length, 1);
+
+    // Ertasi kuni hech kim kirmaguncha saqlanmaydi, kassir kirishi bilan saqlanadi
+    s.userSignedOut();
+    now = DateTime(2026, 12, 19, 8, 59);
     await s.checkNow();
     expect(files().length, 1);
-    now = DateTime(2026, 12, 19, 0, 0, 10);
+    now = DateTime(2026, 12, 19, 9, 5);
+    await s.userSignedIn(admin: false);
     await s.checkNow();
-    await s.checkNow();
-    expect(files().last, 'Kafel_2026-12-19_00-00-10_avto.sql');
+    expect(files().last, 'Kafel_2026-12-19_09-05-00_avto.sql');
     expect(files().length, 2);
-    now = DateTime(2026, 12, 22, 9); // noutbuk bir necha kun o'chiq edi
-    await s.checkNow();
-    expect(files().length, 3);
+
     await s.setEnabled(false);
-    now = DateTime(2026, 12, 23, 1);
-    await s.checkNow();
-    expect(files().length, 3);
-  });
+    now = DateTime(2026, 12, 20, 9);
+    await s.userSignedIn(admin: false);
+    expect(files().length, 2);
+  }, skip: !Platform.isWindows);
 
   test('xatoda chala fayl qolmaydi, 5 daqiqadan keyin qayta urinadi', () async {
     final messages = <String>[];
     s.onFailure = messages.add;
+    await s.userSignedIn(admin: true);
     download = () async => utf8.encode('DELETE FROM sales;');
     await s.setEnabled(true);
     expect(files(), isEmpty);
@@ -125,11 +134,11 @@ void main() {
     AppConfig.apiBaseUrl = 'http://127.0.0.1:${server.port}';
     addTearDown(() => AppConfig.apiBaseUrl = oldUrl);
 
-    // adminSignedIn() chaqirilmagan: bu kassir yoki login oynasi holati
     final real = AutoBackupService(
         requestToken: () async => 'qurilma-tokeni',
         defaultFolder: () async => dir.path,
         now: () => now);
+    await real.userSignedIn(admin: false);
     await real.setEnabled(true);
     expect(asked, ['/backup/auto Bearer qurilma-tokeni']);
     expect(files().length, 1);

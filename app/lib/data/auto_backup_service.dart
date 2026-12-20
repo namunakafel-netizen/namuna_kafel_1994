@@ -13,12 +13,12 @@ import 'repository_factory.dart';
 
 /// Kompyuterga (Windows) kunlik avtomatik zaxira.
 ///
-/// Yoqilgan bo'lsa, har kuni kechasi 00:00 da serverdagi barcha ma'lumotlar (savdo, qarz,
-/// ombor, ...) yangi alohida .sql faylga yoziladi. Eski fayllarga tegilmaydi. Soat 00:00 da
-/// ilova yopiq yoki internet yo'q bo'lsa, zaxira birinchi imkoniyatda olinadi.
+/// Yoqilgan bo'lsa, har kuni ilovaga birinchi kirilganda serverdagi barcha ma'lumotlar (savdo,
+/// qarz, ombor, ...) yangi alohida .sql faylga yoziladi: kuniga bitta fayl, eskilariga
+/// tegilmaydi. Internet bo'lmasa, shu kuni birinchi imkoniyatda olinadi.
 ///
 /// Admin yoqqanda server shu kompyuterga faqat zaxira olishga yaraydigan token beradi,
-/// shuning uchun keyin kassir kirganda yoki hech kim kirmaganda ham saqlanadi.
+/// shuning uchun keyin kassir kirganda ham saqlanadi.
 class AutoBackupService extends ChangeNotifier {
   AutoBackupService({
     Future<List<int>> Function()? download,
@@ -49,6 +49,7 @@ class AutoBackupService extends ChangeNotifier {
   Timer? _timer;
   DateTime? _lastFailure;
   bool _busy = false;
+  bool _signedIn = false;
   bool _adminSession = false;
   String? _lastError;
 
@@ -86,22 +87,29 @@ class AutoBackupService extends ChangeNotifier {
     await LocalStorageService.setString(_kToken, LocalCrypto.sealText(token));
   }
 
-  /// Admin yoki master kirganda: ruxsat yangilanadi (muddati 1 yil).
-  Future<void> adminSignedIn() async {
-    _adminSession = true;
+  /// Xodim kirganda: bugun hali saqlanmagan bo'lsa, zaxira olinadi.
+  /// Admin yoki master kirsa, kompyuter ruxsati ham yangilanadi (muddati 1 yil).
+  Future<void> userSignedIn({required bool admin}) async {
+    _signedIn = true;
+    _adminSession = admin;
     if (!isSupported || !enabled) return;
-    try {
-      await _renewDeviceToken();
-    } catch (_) {
-      // Eski token ishlayveradi; u ham yaroqsiz bo'lsa, zaxira paytida xabar beriladi
+    if (admin) {
+      try {
+        await _renewDeviceToken();
+      } catch (_) {
+        // Eski token ishlayveradi; u ham yaroqsiz bo'lsa, zaxira paytida xabar beriladi
+      }
     }
     _lastFailure = null;
     await checkNow();
   }
 
-  void adminSignedOut() => _adminSession = false;
+  void userSignedOut() {
+    _signedIn = false;
+    _adminSession = false;
+  }
 
-  /// Yoqilganda birinchi zaxira darhol olinadi, keyingilari har kuni 00:00 da.
+  /// Yoqilganda, bugun hali saqlanmagan bo'lsa, zaxira darhol olinadi.
   Future<void> setEnabled(bool value) async {
     if (value) {
       try {
@@ -112,7 +120,6 @@ class AutoBackupService extends ChangeNotifier {
         notifyListeners();
         return;
       }
-      await LocalStorageService.remove(_kLastAuto);
     } else {
       await LocalStorageService.remove(_kToken);
     }
@@ -123,7 +130,7 @@ class AutoBackupService extends ChangeNotifier {
     if (value) await checkNow();
   }
 
-  /// Oxirgi yarim tundan beri avtomatik zaxira olinmagan bo'lsa true.
+  /// Bugun avtomatik zaxira hali olinmagan bo'lsa true.
   bool get isDue {
     if (!enabled) return false;
     final now = _now();
@@ -145,7 +152,7 @@ class AutoBackupService extends ChangeNotifier {
   }
 
   Future<void> checkNow() async {
-    if (_busy || !isDue) return;
+    if (_busy || !_signedIn || !isDue) return;
     final failed = _lastFailure;
     if (failed != null && _now().difference(failed).abs() < _retryAfter) return;
     final startedAt = _now();
