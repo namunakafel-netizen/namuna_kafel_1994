@@ -21,7 +21,7 @@ class DebtsScreen extends StatefulWidget {
 class _DebtsScreenState extends State<DebtsScreen> {
   final _search = TextEditingController();
   late Future<List<SaleResult>> _future;
-  String _dateFilter = 'Barchasi'; // 'Barchasi', 'Katta qarzlar (> 1 mln)', 'Bugun', 'Shu hafta', 'Shu oy'
+  String _dateFilter = 'Barchasi'; // 'Barchasi', 'Bugun', 'Shu hafta', 'Shu oy'
   String _sort = 'qarz_desc'; // 'qarz_desc', 'sana_desc', 'sana_asc'
   int _viewMode = 0; // 0: Cheklar bo'yicha, 1: Mijozlar bo'yicha
 
@@ -345,9 +345,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
     // Date / Type Filter
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    if (_dateFilter == 'Katta qarzlar (> 1 mln)') {
-      list = list.where((s) => s.debt >= 1000000).toList();
-    } else if (_dateFilter == 'Bugun') {
+    if (_dateFilter == 'Bugun') {
       list = list.where((s) {
         if (s.createdAt == null) return false;
         return s.createdAt!.isAfter(today);
@@ -402,7 +400,6 @@ class _DebtsScreenState extends State<DebtsScreen> {
               uniqueCustomers.add(s.customerName!.trim());
             }
           }
-          final bigDebts = rawList.where((s) => s.debt >= 1000000).toList();
 
           return RefreshIndicator(
             onRefresh: _reload,
@@ -421,7 +418,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                   return LayoutBuilder(
                     builder: (context, constraints) {
                       final isNarrow = constraints.maxWidth < 640;
-                      final cardCount = isCashier ? 3 : 4;
+                      final cardCount = isCashier ? 2 : 3;
                       final cardWidth = isNarrow
                           ? (constraints.maxWidth - 12) / 2
                           : (constraints.maxWidth - (12 * (cardCount - 1))) / cardCount;
@@ -435,20 +432,14 @@ class _DebtsScreenState extends State<DebtsScreen> {
                               value: money(totalDebt),
                               icon: Icons.pending_actions_rounded,
                               color: const Color(0xFFEF4444),
-                              width: cardWidth,
+                              // Telefonda: ustki qatorda bitta, pastda ikkita kartochka
+                              width: isNarrow ? constraints.maxWidth : cardWidth,
                             ),
                           _DebtsKpiCard(
                             title: 'Qarzdor Mijozlar',
                             value: '${uniqueCustomers.length} kishi',
                             icon: Icons.people_outline_rounded,
                             color: const Color(0xFFF59E0B),
-                            width: cardWidth,
-                          ),
-                          _DebtsKpiCard(
-                            title: 'Katta Qarzlar (>1M)',
-                            value: '${bigDebts.length} ta chek',
-                            icon: Icons.warning_amber_rounded,
-                            color: const Color(0xFFE11D48),
                             width: cardWidth,
                           ),
                           _DebtsKpiCard(
@@ -522,7 +513,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                               scrollDirection: Axis.horizontal,
                               child: Row(
                                 children: [
-                                  for (final f in ['Barchasi', 'Katta qarzlar (> 1 mln)', 'Bugun', 'Shu hafta', 'Shu oy'])
+                                  for (final f in ['Barchasi', 'Bugun', 'Shu hafta', 'Shu oy'])
                                     Padding(
                                       padding: const EdgeInsets.only(right: 6),
                                       child: ChoiceChip(
@@ -560,7 +551,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
                                   const Icon(Icons.sort_rounded, size: 16),
                                   const SizedBox(width: 4),
                                   Text(
-                                    _sort == 'qarz_desc' ? 'Katta qarzlar' : (_sort == 'sana_desc' ? 'Eng yangi' : 'Eng eski'),
+                                    _sort == 'qarz_desc' ? 'Qarz bo‘yicha' : (_sort == 'sana_desc' ? 'Eng yangi' : 'Eng eski'),
                                     style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
                                   ),
                                 ],
