@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../core/config.dart';
 import '../core/format.dart';
+import '../core/sms.dart';
 import '../core/theme.dart';
 import '../data/repositories.dart';
 import '../domain/models.dart';
@@ -31,6 +31,19 @@ class _DebtsScreenState extends State<DebtsScreen> {
   void initState() {
     super.initState();
     _future = _repo.listDebts();
+    _loadUnits();
+  }
+
+  /// Eslatmada miqdor yoniga yoziladigan o'lchov birliklari (m², dona...).
+  Map<int, String> _units = const {};
+
+  Future<void> _loadUnits() async {
+    try {
+      final products = await context.read<AppRepositories>().products.list();
+      if (mounted) _units = {for (final p in products) p.id: p.unit};
+    } catch (_) {
+      // Birliksiz ham eslatma yozsa bo'ladi
+    }
   }
 
   @override
@@ -49,14 +62,27 @@ class _DebtsScreenState extends State<DebtsScreen> {
     await f;
   }
 
+  /// Telefonda SMS ilovasini mijoz raqami va tayyor matn bilan ochadi.
+  /// Kompyuterda yoki raqam bo'lmasa avvalgidek matn nusxalanadi ([copy]).
+  Future<void> _remind(String? rawPhone, String text, VoidCallback copy) async {
+    if (!SmsReminder.isSupported) return copy();
+    final phone = SmsReminder.normalizePhone(rawPhone);
+    if (phone != null && await SmsReminder.open(phone, text)) return;
+    if (!mounted) return;
+    copy();
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    showMessage(
+      context,
+      phone == null
+          ? 'Mijozning telefon raqami yo‘q yoki noto‘g‘ri. Eslatma matni nusxalandi.'
+          : 'SMS ilovasi ochilmadi. Eslatma matni nusxalandi.',
+      error: true,
+    );
+  }
+
   void _copyReminderText(SaleResult sale) {
     final name = sale.customerName?.isNotEmpty == true ? sale.customerName! : 'Hurmatli mijoz';
-    final text = 'Assalomu alaykum, $name!\n'
-        '${CompanyInfo.name} dan xaridlaringiz bo‘yicha #${sale.id}-sonli chekdan '
-        '${money(sale.debt)} miqdorida nasiya qarzdorligingiz mavjud.\n'
-        'Iltimos, imkon qadar tezroq to‘lovni amalga oshirishingizni so‘raymiz.\n'
-        'Aloqa va ma‘lumot uchun:\n${CompanyInfo.phonesFormatted}\n'
-        'Manzil: ${CompanyInfo.address}';
+    final text = SmsReminder.saleLetter(sale, _units);
 
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context).showSnackBar(
@@ -74,13 +100,8 @@ class _DebtsScreenState extends State<DebtsScreen> {
     );
   }
 
-  void _copyCustomerTotalReminder(String name, String? phone, double totalDebt, int count) {
-    final text = 'Assalomu alaykum, $name!\n'
-        '${CompanyInfo.name} dan xaridlaringiz ($count ta chek) bo‘yicha jami '
-        '${money(totalDebt)} miqdorida nasiya qarzdorligingiz mavjud.\n'
-        'Iltimos, to‘lovni amalga oshirishingizni so‘raymiz.\n'
-        'Aloqa va ma‘lumot uchun:\n${CompanyInfo.phonesFormatted}\n'
-        'Manzil: ${CompanyInfo.address}';
+  void _copyCustomerTotalReminder(String name, List<SaleResult> sales) {
+    final text = SmsReminder.totalLetter(name, sales, _units);
 
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context).showSnackBar(
@@ -593,7 +614,8 @@ class _DebtsScreenState extends State<DebtsScreen> {
                         sale: s,
                         onPay: () => _pay(s),
                         onReceipt: () => ReceiptDialog.show(context, s),
-                        onReminder: () => _copyReminderText(s),
+                        onReminder: () => _remind(s.customerPhone,
+                            SmsReminder.plain(SmsReminder.saleLetter(s, _units)), () => _copyReminderText(s)),
                       ),
                     )
                 else
@@ -660,9 +682,12 @@ class _DebtsScreenState extends State<DebtsScreen> {
           onPay: (s) => _pay(s),
           onReceipt: (s) => ReceiptDialog.show(context, s),
           onSendGroupReminder: () {
-            final total = g.value.fold<double>(0, (a, b) => a + b.debt);
             final phone = g.value.firstWhere((s) => s.customerPhone?.isNotEmpty == true, orElse: () => g.value.first).customerPhone;
-            _copyCustomerTotalReminder(g.key, phone, total, g.value.length);
+            _remind(
+              phone,
+              SmsReminder.plain(SmsReminder.totalLetter(g.key, g.value, _units)),
+              () => _copyCustomerTotalReminder(g.key, g.value),
+            );
           },
         ),
         const SizedBox(height: 12),
@@ -902,8 +927,8 @@ class _DebtCheckCard extends StatelessWidget {
               children: [
                 OutlinedButton.icon(
                   onPressed: onReminder,
-                  icon: const Icon(Icons.send_rounded, size: 14),
-                  label: const Text('Eslatma xati (SMS)', style: TextStyle(fontSize: 11.5)),
+                  icon: Icon(SmsReminder.isSupported ? Icons.sms_rounded : Icons.send_rounded, size: 14),
+                  label: Text(SmsReminder.isSupported ? 'SMS yozish' : 'Eslatma xati (SMS)', style: const TextStyle(fontSize: 11.5)),
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                     visualDensity: VisualDensity.compact,
@@ -1049,8 +1074,8 @@ class _CustomerDebtGroupCardState extends State<_CustomerDebtGroupCard> {
               children: [
                 OutlinedButton.icon(
                   onPressed: widget.onSendGroupReminder,
-                  icon: const Icon(Icons.send_rounded, size: 14),
-                  label: const Text('Umumiy eslatma (SMS)', style: TextStyle(fontSize: 11)),
+                  icon: Icon(SmsReminder.isSupported ? Icons.sms_rounded : Icons.send_rounded, size: 14),
+                  label: Text(SmsReminder.isSupported ? 'Umumiy SMS yozish' : 'Umumiy eslatma (SMS)', style: const TextStyle(fontSize: 11)),
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     visualDensity: VisualDensity.compact,
