@@ -266,13 +266,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _sessionTimer = Timer.periodic(const Duration(seconds: 3), (_) {
       if (mounted) _verifySession();
     });
-    // Kunlik avtomatik zaxira main() da ishga tushadi va kim kirganiga bog'liq emas
+    // Kunlik avtomatik zaxira: shu kungi birinchi kirishda (rolidan qat'i nazar) olinadi
     AutoBackupService.instance.onFailure = (msg) {
       if (mounted) showMessage(context, msg, error: true);
     };
-    if (widget.user.role == Role.admin || widget.user.role == Role.master) {
-      AutoBackupService.instance.adminSignedIn();
-    }
+    AutoBackupService.instance.userSignedIn(
+        admin:
+            widget.user.role == Role.admin || widget.user.role == Role.master);
   }
 
   Future<void> _verifySession() async {
@@ -383,7 +383,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _sessionTimer?.cancel();
     AutoBackupService.instance
       ..onFailure = null
-      ..adminSignedOut();
+      ..userSignedOut();
     _searchCtrl.dispose();
     super.dispose();
   }

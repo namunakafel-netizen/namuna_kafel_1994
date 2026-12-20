@@ -589,7 +589,7 @@ class _AutoBackupCardState extends State<AutoBackupCard> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Avtomatik saqlash (har kuni 00:00)',
+                      'Avtomatik saqlash (kuniga 1 marta)',
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w800,
@@ -606,7 +606,7 @@ class _AutoBackupCardState extends State<AutoBackupCard> {
               ),
               Text(
                 s.enabled
-                    ? 'Yoqilgan. Har kuni yangi alohida fayl yaratiladi. Kassir kirganda ham saqlanadi. 00:00 da ilova yopiq bo‘lsa, keyingi ochilganda saqlanadi.'
+                    ? 'Yoqilgan. Har kuni ilovaga birinchi kirilganda bitta yangi fayl saqlanadi. Kassir kirganda ham ishlaydi.'
                     : 'O‘chirilgan. Zaxira faqat «Hozir saqlash» bosilganda olinadi.',
                 style: small,
               ),

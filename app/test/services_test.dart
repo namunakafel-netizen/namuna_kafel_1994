@@ -320,7 +320,7 @@ void main() {
 
       expect(find.text('Razmer kesish (m²)'), findsOneWidget);
 
-      expect(find.text('Silliqlash — Granit'), findsOneWidget);
+      expect(find.text('Silliqlash — Marmar'), findsOneWidget);
 
       expect(find.text('Silliqlash — Keramogranit'), findsOneWidget);
 
@@ -465,6 +465,10 @@ void main() {
       expect(hasCut, isTrue);
 
       expect(hasPolish, isTrue);
+
+      // Izohda metr soni va tosh turi to'liq yoziladi
+      final polish = cart.lines.firstWhere((l) => l.product.name.contains('Silliqlash'));
+      expect(polish.cutSpec, matches(RegExp(r'^[\d.]+ metr silliqlash \(Marmar\)$')));
 
     });
 
