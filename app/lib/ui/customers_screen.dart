@@ -701,7 +701,8 @@ class _CustomerDetailsDialogState extends State<_CustomerDetailsDialog> {
           return false;
         }).toList();
       }
-      return list;
+      // Bekor qilingan cheklar mijozning xaridi ham, qarzi ham emas
+      return list.where((s) => !s.isCancelled).toList();
     } catch (_) {
       return [];
     }
