@@ -3780,7 +3780,7 @@ class _CheckoutDialogState extends State<_CheckoutDialog> {
                           const SizedBox(width: 7),
                           Expanded(
                             child: Text(
-                              'Mahsulotni qaytarish muddati (uzog‘i 30 kun):',
+                              'Mahsulotni qaytarish muddati:',
                               style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
@@ -3835,7 +3835,7 @@ class _CheckoutDialogState extends State<_CheckoutDialog> {
                               keyboardType: TextInputType.number,
                               textAlign: TextAlign.center,
                               decoration: InputDecoration(
-                                hintText: '1..30',
+                                hintText: 'kun',
                                 suffixText: 'kun',
                                 isDense: true,
                                 contentPadding: const EdgeInsets.symmetric(
@@ -3846,7 +3846,8 @@ class _CheckoutDialogState extends State<_CheckoutDialog> {
                               onChanged: (val) {
                                 final n = int.tryParse(val.trim());
                                 if (n != null) {
-                                  final clamped = n.clamp(1, 30);
+                                  final clamped =
+                                      n.clamp(1, SaleResult.maxReturnDays);
                                   setState(() => _returnDays = clamped);
                                 }
                               },
