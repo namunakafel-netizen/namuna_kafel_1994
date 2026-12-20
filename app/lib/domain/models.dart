@@ -1188,6 +1188,9 @@ class SaleResult {
 
   bool get isOrder => status == 'order';
 
+  /// Bekor qilingan chek: qatorlari saqlanadi, lekin hisob-kitobga kirmaydi.
+  bool get isCancelled => status == 'cancelled';
+
   /// Kassada belgilash mumkin bo'lgan eng uzoq qaytarish muddati.
   static const maxReturnDays = 365;
 
@@ -1617,7 +1620,8 @@ class FinanceSummary {
       netProfit,
       receivables,
       stockValue,
-      stockCostValue;
+      stockCostValue,
+      refunds;
 
   const FinanceSummary({
     required this.revenue,
@@ -1629,6 +1633,7 @@ class FinanceSummary {
     required this.receivables,
     this.stockValue = 0,
     this.stockCostValue = 0,
+    this.refunds = 0,
   });
 
   factory FinanceSummary.fromJson(Map<String, dynamic> j) => FinanceSummary(
@@ -1641,6 +1646,7 @@ class FinanceSummary {
         receivables: parseNum(j['receivables']),
         stockValue: parseNum(j['stock_value']),
         stockCostValue: parseNum(j['stock_cost_value']),
+        refunds: parseNum(j['refunds']),
       );
 }
 
