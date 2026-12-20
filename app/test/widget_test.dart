@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:provider/provider.dart';
 
+import 'package:namuna_kafel_erp/core/brand.dart';
 import 'package:namuna_kafel_erp/data/mock_repositories.dart';
 
 import 'package:namuna_kafel_erp/data/repositories.dart';
@@ -108,7 +109,7 @@ void main() {
 
 
 
-    expect(find.text('NAMUNA'), findsWidgets);
+    expect(find.image(const AssetImage(Brand.fullLogoAsset)), findsOneWidget);
 
     expect(find.text('Tizimga kirish'), findsWidgets);
 
@@ -1139,6 +1140,8 @@ void main() {
 
           Provider<AppRepositories>.value(value: repos),
 
+          ChangeNotifierProvider(create: (_) => AuthController(repos.auth)),
+
           ChangeNotifierProvider.value(value: cartCtrl),
 
           ChangeNotifierProvider(create: (_) => CurrencyController()),
@@ -1524,7 +1527,7 @@ void main() {
 
     // Daromad manbalari (Nimadan ko\'p pul tushdi)
     expect(find.text('Nimadan ko‘p pul tushdi? (Daromad manbalari)'), findsOneWidget);
-    expect(find.textContaining('Granit plitalar'), findsOneWidget);
+    expect(find.textContaining('Marmar va travertin'), findsOneWidget);
     expect(find.textContaining('Kesish va ishlov berish'), findsOneWidget);
 
     // Tab almashtirish: Kirim-chiqimlar jurnali
