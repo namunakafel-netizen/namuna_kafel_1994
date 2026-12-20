@@ -295,6 +295,8 @@ def add_payment(db: Session, user: m.User, sale_id: int, amount: Decimal, method
     sale = db.get(m.Sale, sale_id, with_for_update=True)
     if sale is None:
         raise HTTPException(404, "Savdo topilmadi")
+    if sale.status == "cancelled":
+        raise HTTPException(400, "Bekor qilingan chekka to'lov qabul qilinmaydi")
     amount = q2(amount).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
     remaining = max(Decimal(0), sale.total - sale.paid)
     if amount > remaining:
@@ -393,6 +395,11 @@ def cancel_order(db: Session, user: m.User, sale_id: int, reason: str | None = N
             p = db.get(m.Product, it.product_id, with_for_update=True)
             if p and getattr(p, "reserved_qty", None):
                 p.reserved_qty = max(Decimal(0), p.reserved_qty - it.quantity)
+        from .refunds import record_refund
+        # Avans mijozga qaytariladi: kassadan chiqim bo'lib yoziladi
+        record_refund(db, sale, sale.paid or Decimal(0), "cancel", user,
+                      f"Buyurtma #{sale.id} bekor qilindi, avans qaytarildi{reason_txt}")
+        sale.paid = Decimal(0)
         sale.note = f"{sale.note or ''} [Buyurtma bekor qilindi: {actor} ({today_str}){reason_txt}]".strip()
     else:
         for it in sale.items:
@@ -407,8 +414,13 @@ def cancel_order(db: Session, user: m.User, sale_id: int, reason: str | None = N
                     note=f"Chek #{sale.id} bekor qilindi{reason_txt}"[:255],
                     user_id=user.id,
                 )
+        from .refunds import record_refund
+        # Mijozga qaytarilgan pul kassadan chiqim bo'lib yoziladi; tannarx ham foydadan chiqadi
+        record_refund(db, sale, sale.paid or Decimal(0), "cancel", user,
+                      f"Chek #{sale.id} bekor qilindi{reason_txt}")
         sale.total = Decimal(0)
         sale.paid = Decimal(0)
+        sale.total_cost = Decimal(0)
         cancel_note = f"[Bekor qilindi: {actor} ({today_str}){reason_txt}]"
         sale.note = f"{sale.note or ''} {cancel_note}".strip()
         db.add(m.Notification(
@@ -461,6 +473,9 @@ def restore_cancelled(db: Session, user: m.User, sale_id: int) -> m.Sale:
         for pid, qty in need.items():
             p = db.get(m.Product, pid)
             p.reserved_qty = (getattr(p, "reserved_qty", None) or Decimal(0)) + qty
+        from .refunds import remove_cancel_refunds
+        remove_cancel_refunds(db, sale.id)
+        sale.paid = q2(sum((pm.amount or Decimal(0) for pm in sale.payments), Decimal(0)))
         sale.status = "order"
     else:
         for it in sale.items:
@@ -473,6 +488,10 @@ def restore_cancelled(db: Session, user: m.User, sale_id: int) -> m.Sale:
         # Xizmat haqi alohida saqlanmaydi: to'lovlar qatorlardan ko'p bo'lsa, summa to'lovlar bo'yicha olinadi
         sale.total = q2(max(items_total, paid_total))
         sale.paid = q2(paid_total)
+        sale.total_cost = q2(sum(((it.unit_cost or Decimal(0)) * (it.quantity or Decimal(0))
+                                  for it in sale.items), Decimal(0)))
+        from .refunds import remove_cancel_refunds
+        remove_cancel_refunds(db, sale.id)
         sale.status = "completed"
 
     cleaned = re.sub(r"\s*\[(Buyurtma bekor qilindi|Bekor qilindi):[^\]]*\]", "", note).strip()
@@ -575,6 +594,11 @@ def process_return(db: Session, user: m.User, sale_id: int, return_items: list, 
     remaining_debt = sale.debt
     debt_reduced = min(remaining_debt, total_refund)
     cash_refund = total_refund - debt_reduced
+
+    if cash_refund > 0:
+        from .refunds import record_refund
+        record_refund(db, sale, cash_refund, "return", user,
+                      f"Chek #{sale.id} dan mahsulot qaytarildi{(': ' + reason) if reason else ''}")
 
     sale.total = max(Decimal(0), sale.total - total_refund)
     sale.total_cost = max(Decimal(0), (sale.total_cost or Decimal(0)) - total_cost_refund)
