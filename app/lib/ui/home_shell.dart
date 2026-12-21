@@ -29,6 +29,7 @@ import 'dashboard_screen.dart';
 import 'debts_screen.dart';
 import 'deliveries_screen.dart';
 import 'finance_screen.dart';
+import 'namuna_ai_screen.dart';
 import 'orders_screen.dart';
 import 'pos_screen.dart';
 import 'production_screen.dart';
@@ -150,6 +151,25 @@ List<_Dest> _destinationsFor(Role role,
 
   final List<_Dest> list = [];
   if (can('dashboard')) list.add(dash);
+  // Namuna AI faqat adminga: ruxsatlar jadvalidan ham yoqib bo'lmaydi
+  if (role == Role.admin && currentUser != null) {
+    list.add(_Dest(
+      'ai',
+      'Namuna AI',
+      Icons.psychology_alt_rounded,
+      () => NamunaAiScreen(
+        userId: currentUser.id,
+        onOpen: (section) {
+          if (onNavigate == null || !list.any((d) => d.key == section)) {
+            return false;
+          }
+          onNavigate(section);
+          return true;
+        },
+      ),
+      actionLabel: '',
+    ));
+  }
   if (can('pos')) list.add(pos);
   if (can('orders')) list.add(orders);
   if (can('deliveries')) list.add(deliveries);
