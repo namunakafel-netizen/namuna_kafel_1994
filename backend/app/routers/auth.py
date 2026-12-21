@@ -182,8 +182,9 @@ def refresh_tokens(data: RefreshIn, request: Request, db: Session = Depends(get_
 
 @router.post("/logout")
 def logout(request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Joriy foydalanuvchining barcha eski tokenlarini darhol bekor qilish."""
-    user.token_version = int(getattr(user, "token_version", 1) or 1) + 1
+    """Faqat shu qurilmadan chiqish: ilova o'z tokenlarini o'chiradi.
+    Boshqa qurilmalar kirgan holicha qoladi. Xodimni hamma joydan chiqarish uchun
+    admin uning parolini almashtiradi yoki bloklaydi (token_version oshadi)."""
     log_audit(db, action="logout", actor=user, target=user.username, ip=get_client_ip(request))
     db.commit()
     return {"status": "ok"}
