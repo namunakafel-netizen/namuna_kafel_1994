@@ -12,6 +12,7 @@ from .database import Base, SessionLocal, engine, ensure_migrations
 from .models import User
 from .security import decode_token_claims, verify_file_signature
 from .routers import (
+    ai,
     attendance,
     audit,
     auth,
@@ -151,7 +152,7 @@ def get_protected_customer_upload(
 
 app.mount("/uploads/products", StaticFiles(directory=str(uploads_dir / "products")), name="uploads_products")
 
-for r in (auth, audit, users, products, stock, customers, sales, production, finance, notifications, attendance, deliveries, settings_router, backup, maintenance):
+for r in (ai, auth, audit, users, products, stock, customers, sales, production, finance, notifications, attendance, deliveries, settings_router, backup, maintenance):
     app.include_router(r.router)
 
 
@@ -161,7 +162,7 @@ def root():
         "title": "Namuna Kafel API",
         "status": "online",
         "ping": "/ping",
-        "version": "2.5-refunds",
+        "version": "2.6-namuna-ai",
     }
 
 
