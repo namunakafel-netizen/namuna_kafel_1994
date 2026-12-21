@@ -162,7 +162,7 @@ def root():
         "title": "Namuna Kafel API",
         "status": "online",
         "ping": "/ping",
-        "version": "2.6-namuna-ai",
+        "version": "2.7-logout-this-device",
     }
 
 

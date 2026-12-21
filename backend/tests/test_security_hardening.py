@@ -249,10 +249,17 @@ class SecurityHardeningTest(unittest.TestCase):
         acc2 = ref_res.json()["access_token"]
         self.assertEqual(self.c.get("/auth/me", headers={"Authorization": f"Bearer {acc2}"}).status_code, 200)
 
-        # Logout oldingi barcha access va refresh tokenlarni o'chiradi
+        # Bir qurilmada chiqish boshqa qurilmani (masalan telefonni) chiqarib yubormaydi
+        other = self.c.post("/auth/login", json={"username": "sec_refresh", "password": "KuchliParol99!"}).json()
         self.assertEqual(self.c.post("/auth/logout", headers={"Authorization": f"Bearer {acc2}"}).status_code, 200)
-        self.assertEqual(self.c.get("/auth/me", headers={"Authorization": f"Bearer {acc2}"}).status_code, 401)
-        self.assertEqual(self.c.get("/auth/me", headers={"Authorization": f"Bearer {acc}"}).status_code, 401)
+        self.assertEqual(self.c.get("/auth/me", headers={"Authorization": f"Bearer {other['access_token']}"}).status_code, 200)
+        self.assertEqual(self.c.post("/auth/refresh", json={"refresh_token": other["refresh_token"]}).status_code, 200)
+        # Parol almashtirilsa esa hamma qurilmadagi sessiyalar bekor bo'ladi
+        uid = created.json()["id"]
+        self.assertEqual(self.c.patch(f"/users/{uid}", headers=self.admin_h,
+                                      json={"password": "YangiKuchli77!"}).status_code, 200)
+        self.assertEqual(self.c.get("/auth/me", headers={"Authorization": f"Bearer {other['access_token']}"}).status_code, 401)
+        self.assertEqual(self.c.post("/auth/refresh", json={"refresh_token": other["refresh_token"]}).status_code, 401)
         self.assertEqual(self.c.post("/auth/refresh", json={"refresh_token": ref}).status_code, 401)
 
         # 3. Himoyalangan mijoz rasmlari (/uploads/customers/...)
