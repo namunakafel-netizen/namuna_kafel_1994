@@ -53,3 +53,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+// Dastur ichidan yangilanish: APK uchun FileProvider
+dependencies {
+    implementation("androidx.core:core:1.13.1")
+}
