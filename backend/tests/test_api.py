@@ -185,6 +185,46 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(rep["days_late"], 1)
         self.assertGreater(float(rep["calculated_salary"]), 0)
 
+    def test_corrected_check_in_time_clears_late_status(self):
+        uid = self.c.post("/users", headers=self.h, json={
+            "username": "kech_qolgan", "full_name": "Kech Qolgan", "password": "parol12345",
+            "role": "kassir", "salary": 3000000, "salary_type": "monthly"}).json()["id"]
+        cfg = lambda **kw: self.c.post("/attendance/shift-config", headers=self.h, json=kw)
+        self.assertEqual(cfg(start_time="09:00", grace_minutes=10).status_code, 200)
+        try:
+            r = self.c.post("/attendance/check-in", headers=self.h, json={
+                "user_id": uid, "date": "2026-11-02", "check_in": "2026-11-02T10:00:00"})
+            self.assertEqual(r.json()["status"], "late")
+            rec_id = r.json()["id"]
+
+            # Admin vaqtni 08:00 ga to'g'rilaydi, ilova esa eski "late" holatini yuboradi
+            r = self.c.post("/attendance/record", headers=self.h, json={
+                "id": rec_id, "user_id": uid, "date": "2026-11-02",
+                "check_in": "2026-11-02T08:00:00", "status": "late"})
+            self.assertEqual(r.json()["status"], "present")
+
+            # Haqiqatan kechikkan vaqt bilan "late" saqlanadi; "Vaqtida" ni admin tanlasa hurmat qilinadi
+            body = {"id": rec_id, "user_id": uid, "date": "2026-11-02", "check_in": "2026-11-02T09:40:00"}
+            self.assertEqual(self.c.post("/attendance/record", headers=self.h, json={**body, "status": "late"}).json()["status"], "late")
+            self.assertEqual(self.c.post("/attendance/record", headers=self.h, json={**body, "status": "present"}).json()["status"], "present")
+
+            # Ish boshlanishi 07:00 bo'lsa 07:25 kechikish; 08:00 ga surilsa eski yozuv ham tuzaladi
+            self.assertEqual(cfg(start_time="07:00").status_code, 200)
+            r = self.c.post("/attendance/check-in", headers=self.h, json={
+                "user_id": uid, "date": "2026-11-03", "check_in": "2026-11-03T07:25:00"})
+            self.assertEqual(r.json()["status"], "late")
+            self.assertEqual(cfg(start_time="08:00").status_code, 200)
+            day = self.c.get("/attendance?date=2026-11-03", headers=self.h).json()
+            self.assertEqual(next(a for a in day if a["user_id"] == uid)["status"], "present")
+
+            # Sozlama bazada saqlanadi (server qayta ishga tushsa ham qoladi)
+            from app.routers import attendance as att
+            att._shift_config["start_time"] = "09:00"
+            self.assertEqual(self.c.get("/attendance/shift-config", headers=self.h).json()["start_time"], "08:00")
+            self.assertEqual(cfg(start_time="9 da").status_code, 400)
+        finally:
+            cfg(start_time="09:00", grace_minutes=10)
+
     def test_sale_return_rules(self):
         # 1. Yangi mahsulot
         pr = self.c.post("/products", headers=self.h, json={
