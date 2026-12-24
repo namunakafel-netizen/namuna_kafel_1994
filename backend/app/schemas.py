@@ -130,6 +130,7 @@ class SalaryReportItem(BaseModel):
     base_salary: Decimal
     salary_type: str
     days_worked: int
+    month_days: int = 26  # shu oydagi kalendar kunlari (28-31)
     hours_worked: Decimal
     days_late: int
     calculated_salary: Decimal

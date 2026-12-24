@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -55,7 +56,11 @@ class _UsersScreenState extends State<UsersScreen> {
 
   // Tab 2: Oylik hisobi
   DateTime _selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
-  final int _totalWorkingDays = 26;
+  // Oydagi kunlar kalendardan (28/29/30/31); maoshni server shu bilan hisoblaydi
+  int get _monthDays =>
+      DateUtils.getDaysInMonth(_selectedMonth.year, _selectedMonth.month);
+  Timer? _dayTimer;
+  DateTime _lastTick = DateTime.now();
   late Future<List<SalaryReportItem>> _salaryFuture;
   final _salarySearchCtrl = TextEditingController();
   String _salaryFilter =
@@ -79,10 +84,34 @@ class _UsersScreenState extends State<UsersScreen> {
     _reloadUsers();
     _reloadAttendance();
     _reloadSalary();
+    // Kun yoki oy almashsa (masalan, har oyning 1-sanasida) bugungi kun va joriy oy o'zi yangilanadi
+    _dayTimer = Timer.periodic(
+        const Duration(minutes: 1), (_) => _rollOverIfNewDay());
+  }
+
+  void _rollOverIfNewDay() {
+    final now = DateTime.now();
+    final prev = _lastTick;
+    _lastTick = now;
+    if (!mounted || DateUtils.isSameDay(prev, now)) return;
+    var dayChanged = false, monthChanged = false;
+    if (DateUtils.isSameDay(_selectedDate, prev)) {
+      _selectedDate = now;
+      dayChanged = true;
+    }
+    if (_selectedMonth.year == prev.year &&
+        _selectedMonth.month == prev.month &&
+        (prev.year != now.year || prev.month != now.month)) {
+      _selectedMonth = DateTime(now.year, now.month);
+      monthChanged = true;
+    }
+    if (dayChanged) _reloadAttendance();
+    if (monthChanged) _reloadSalary();
   }
 
   @override
   void dispose() {
+    _dayTimer?.cancel();
     _searchCtrl.dispose();
     _attSearchCtrl.dispose();
     _salarySearchCtrl.dispose();
@@ -105,7 +134,7 @@ class _UsersScreenState extends State<UsersScreen> {
     setState(() {
       _salaryFuture = _attRepo.getSalaryReport(
         month: _monthStr,
-        totalWorkingDays: _totalWorkingDays,
+        totalWorkingDays: _monthDays,
       );
     });
   }
@@ -2832,9 +2861,8 @@ class _UsersScreenState extends State<UsersScreen> {
             : (r.salaryType == "trip" ? "reys" : "oy"));
 
     final hasSalaryRate = r.baseSalary > 0;
-    final progress = _totalWorkingDays > 0
-        ? (r.daysWorked / _totalWorkingDays).clamp(0.0, 1.0)
-        : 0.0;
+    final monthDays = r.monthDays > 0 ? r.monthDays : _monthDays;
+    final progress = (r.daysWorked / monthDays).clamp(0.0, 1.0);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -3041,7 +3069,7 @@ class _UsersScreenState extends State<UsersScreen> {
                             spacing: 4,
                             children: [
                               Text(
-                                '${r.daysWorked}/$_totalWorkingDays kun',
+                                '${r.daysWorked}/$monthDays kun',
                                 style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w800,
