@@ -224,6 +224,7 @@ class SalaryReportItem {
   final double baseSalary;
   final String salaryType;
   final int daysWorked;
+  final int monthDays; // shu oydagi kalendar kunlari (28-31), server hisoblaydi
   final double hoursWorked;
   final int daysLate;
   final double calculatedSalary;
@@ -241,6 +242,7 @@ class SalaryReportItem {
     required this.baseSalary,
     this.salaryType = 'monthly',
     this.daysWorked = 0,
+    this.monthDays = 0,
     this.hoursWorked = 0,
     this.daysLate = 0,
     required this.calculatedSalary,
@@ -259,6 +261,7 @@ class SalaryReportItem {
         baseSalary: parseNum(j['base_salary']),
         salaryType: (j['salary_type'] ?? 'monthly').toString(),
         daysWorked: (j['days_worked'] as num?)?.toInt() ?? 0,
+        monthDays: (j['month_days'] as num?)?.toInt() ?? 0,
         hoursWorked: parseNum(j['hours_worked']),
         daysLate: (j['days_late'] as num?)?.toInt() ?? 0,
         calculatedSalary: parseNum(j['calculated_salary']),
@@ -277,6 +280,7 @@ class SalaryReportItem {
         'base_salary': baseSalary,
         'salary_type': salaryType,
         'days_worked': daysWorked,
+        'month_days': monthDays,
         'hours_worked': hoursWorked,
         'days_late': daysLate,
         'calculated_salary': calculatedSalary,

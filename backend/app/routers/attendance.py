@@ -1,3 +1,4 @@
+import calendar
 import json
 from datetime import datetime, timezone, time as dt_time
 from decimal import Decimal
@@ -522,10 +523,16 @@ def pay_salary(
 @router.get("/salary-report", response_model=list[SalaryReportItem])
 def get_salary_report(
     month: str = Query(..., description="YYYY-MM formati"),
-    total_working_days: int = Query(26, ge=1, le=31),
+    # Eski ilovalar 26 yuboradi: e'tiborsiz qoldiriladi, oydagi kunlar kalendardan olinadi
+    total_working_days: int | None = Query(None, ge=1, le=31),
     db: Session = Depends(get_db),
     _: User = Depends(require_roles(roles.ADMIN, roles.HEAD)),
 ):
+    try:
+        year, mon = (int(x) for x in month.split("-"))
+        total_working_days = calendar.monthrange(year, mon)[1]
+    except (ValueError, calendar.IllegalMonthError):
+        raise HTTPException(400, "Oy YYYY-MM ko'rinishida bo'lishi kerak")
     # Xo'jayinga (admin) oylik to'lanmaydi - ro'yxatdan chiqariladi!
     users = db.scalars(
         select(User).where(User.is_active == True, User.role != roles.ADMIN).order_by(User.id)
@@ -657,6 +664,7 @@ def get_salary_report(
                 base_salary=base_sal,
                 salary_type=sal_type,
                 days_worked=days_worked,
+                month_days=total_working_days,
                 hours_worked=hours_worked,
                 days_late=days_late,
                 calculated_salary=calc_sal,

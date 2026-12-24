@@ -2020,6 +2020,7 @@ class MockAttendanceRepository implements AttendanceRepository {
         baseSalary: u.salary,
         salaryType: u.salaryType,
         daysWorked: daysWorked > 0 ? daysWorked : totalWorkingDays,
+        monthDays: totalWorkingDays,
         hoursWorked: hoursWorked > 0 ? hoursWorked : (totalWorkingDays * 8.0),
         daysLate: daysLate,
         calculatedSalary: calculated,

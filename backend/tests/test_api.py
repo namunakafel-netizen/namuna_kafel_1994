@@ -185,6 +185,15 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(rep["days_late"], 1)
         self.assertGreater(float(rep["calculated_salary"]), 0)
 
+        # Oydagi kunlar kalendardan: eski ilova yuborgan 26 hisobga olinmaydi
+        self.assertEqual(rep["month_days"], 31)
+        self.assertAlmostEqual(float(rep["calculated_salary"]), round(5200000 / 31 * 2, 2), places=1)
+        for month, days in (("2026-11", 30), ("2026-02", 28), ("2028-02", 29)):
+            r = self.c.get(f"/attendance/salary-report?month={month}", headers=self.h)
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(next(x for x in r.json() if x["user_id"] == uid)["month_days"], days, month)
+        self.assertEqual(self.c.get("/attendance/salary-report?month=2026-13", headers=self.h).status_code, 400)
+
     def test_corrected_check_in_time_clears_late_status(self):
         uid = self.c.post("/users", headers=self.h, json={
             "username": "kech_qolgan", "full_name": "Kech Qolgan", "password": "parol12345",
