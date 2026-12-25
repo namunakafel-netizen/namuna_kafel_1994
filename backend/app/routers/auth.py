@@ -12,6 +12,7 @@ from ..security import (
     create_refresh_token,
     create_token,
     decode_token_claims,
+    password_stamp,
     dummy_verify,
     verify_password,
 )
@@ -94,7 +95,8 @@ def _alert_decoy(db: Session, username: str, client_ip: str) -> None:
 def _issue_tokens(user: User) -> LoginOut:
     ver = int(getattr(user, "token_version", 1) or 1)
     access = create_token(str(user.id), settings.secret_key, settings.token_minutes, token_version=ver)
-    refresh = create_refresh_token(str(user.id), settings.secret_key, settings.refresh_minutes, token_version=ver)
+    refresh = create_refresh_token(str(user.id), settings.secret_key, settings.refresh_minutes, token_version=ver,
+                                   stamp=password_stamp(user.password_hash, settings.secret_key))
     return LoginOut(access_token=access, refresh_token=refresh, user=UserOut.model_validate(user))
 
 
@@ -174,6 +176,8 @@ def refresh_tokens(data: RefreshIn, request: Request, db: Session = Depends(get_
         or not getattr(user, "can_login", True)
         or getattr(user, "is_archived", False)
         or int(claims.get("ver", 1)) != int(getattr(user, "token_version", 1) or 1)
+        # Eski kalitlarda iz yo'q; yangilarida parol izi mos kelishi kerak
+        or ("pw" in claims and claims["pw"] != password_stamp(user.password_hash, settings.secret_key))
     ):
         raise unauth
     log_audit(db, action="token_refresh", actor=user, target=user.username, ip=get_client_ip(request), commit=True)

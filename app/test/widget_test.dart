@@ -101,7 +101,7 @@ void main() {
 
 
 
-    await tester.pumpWidget(KafelApp(repos: repos));
+    await tester.pumpWidget(NamunaApp(repos: repos));
 
     await tester.pump();
 
@@ -109,7 +109,11 @@ void main() {
 
 
 
-    expect(find.image(const AssetImage(Brand.fullLogoAsset)), findsOneWidget);
+    if (Brand.fullLogoAsset.isNotEmpty) {
+      expect(find.image(const AssetImage(Brand.fullLogoAsset)), findsOneWidget);
+    } else {
+      expect(find.text(Brand.headline), findsWidgets);
+    }
 
     expect(find.text('Tizimga kirish'), findsWidgets);
 
@@ -483,7 +487,7 @@ void main() {
 
     expect(find.text('Mahsulot QR Yorlig‘i'), findsOneWidget);
 
-    expect(find.text('NAMUNA KAFEL'), findsWidgets);
+    expect(find.text(Brand.qrLabelBrand), findsWidgets);
 
 
 
@@ -1170,7 +1174,7 @@ void main() {
 
     final search = find.byType(TextField).first;
 
-    await tester.enterText(search, 'KAFEL-CHEK-#95-1800000UZS');
+    await tester.enterText(search, '${Brand.receiptQrPrefix}-CHEK-#95-1800000UZS');
 
     await tester.testTextInput.receiveAction(TextInputAction.done);
 

@@ -12,6 +12,7 @@ import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../core/brand.dart';
 import '../core/format.dart';
 import '../core/qr_svg.dart';
 import '../core/theme.dart';
@@ -27,6 +28,7 @@ import '../state/cart_controller.dart';
 import '../state/currency_controller.dart';
 import 'common.dart';
 import 'deleted_products_screen.dart';
+import 'price_history_dialog.dart';
 import 'qr_scanner_screen.dart';
 import 'receipt_html_printer.dart';
 
@@ -456,6 +458,34 @@ class _ProductsScreenState extends State<ProductsScreen> {
                             ),
                           ),
                         ),
+                        if (!isHead) ...[
+                          const SizedBox(width: 8),
+                          Tooltip(
+                            message: 'Narx o‘zgarishlari tarixi',
+                            child: OutlinedButton(
+                              onPressed: () => PriceHistoryDialog.show(context),
+                              style: OutlinedButton.styleFrom(
+                                padding: EdgeInsets.symmetric(
+                                    horizontal: isNarrow ? 10 : 14, vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.history_rounded, size: 18),
+                                  if (!isNarrow) ...[
+                                    const SizedBox(width: 6),
+                                    const Text('Narx tarixi',
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 13)),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                         const SizedBox(width: 8),
                         Tooltip(
                           message: 'O‘chirilgan mahsulotlar',
@@ -814,6 +844,23 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                                   size: 18),
                                               tooltip: 'Tahrirlash',
                                               onPressed: () => _edit(p),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            IconButton(
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              padding: const EdgeInsets.all(4),
+                                              constraints:
+                                                  const BoxConstraints(),
+                                              icon: const Icon(
+                                                  Icons.history_rounded,
+                                                  size: 18),
+                                              tooltip: 'Narx tarixi',
+                                              onPressed: () =>
+                                                  PriceHistoryDialog.show(
+                                                      context,
+                                                      productId: p.id,
+                                                      productName: p.name),
                                             ),
                                             const SizedBox(width: 4),
                                             IconButton(
@@ -1207,6 +1254,15 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                             size: 19),
                                         tooltip: 'Tahrirlash',
                                         onPressed: () => _edit(p),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.history_rounded,
+                                            size: 19),
+                                        tooltip: 'Narx tarixi',
+                                        onPressed: () => PriceHistoryDialog.show(
+                                            context,
+                                            productId: p.id,
+                                            productName: p.name),
                                       ),
                                       IconButton(
                                         icon: const Icon(
@@ -2702,7 +2758,7 @@ class _ProductDialogState extends State<ProductDialog> {
                         ),
                         const SizedBox(width: 4),
                         const Text(
-                          'NAMUNA KAFEL',
+                          Brand.qrLabelTitle,
                           style: TextStyle(
                             fontSize: 9.5,
                             fontWeight: FontWeight.w900,
@@ -3633,7 +3689,7 @@ class _ProductQrLabelDialogState extends State<ProductQrLabelDialog> {
                     children: [
                       // Kompaniya brendi (Stiker boshidagi yozuv)
                       const Text(
-                        'NAMUNA KAFEL',
+                        Brand.qrLabelBrand,
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w900,

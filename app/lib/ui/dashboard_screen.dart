@@ -8,11 +8,14 @@ import '../data/repositories.dart';
 import '../domain/models.dart';
 import 'common.dart';
 import 'production_screen.dart';
-import 'stock_screen.dart';
+import 'purchases_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key, this.onNavigate, this.searchCtrl});
-  final void Function(String section)? onNavigate;
+  const DashboardScreen({super.key, this.onNavigate, this.onNavigateLabel, this.searchCtrl});
+  final void Function(int index)? onNavigate;
+
+  /// Bo'limga nomi bo'yicha o'tish (masalan 'Ombor'); menyu tartibi o'zgarsa ham to'g'ri ishlaydi
+  final void Function(String label)? onNavigateLabel;
   final TextEditingController? searchCtrl;
 
   @override
@@ -28,57 +31,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
         List<SaleResult> sales,
         List<StockMovementRecord> movements,
       })> _future;
-  String _selectedCategory = 'Barchasi';
-  String _selectedPeriod = 'Oylik';
-  DateTime? _selectedChartDate;
-  String _selectedTopPeriod = 'Oylik';
-  DateTime? _selectedTopDate;
-  String _selectedTag = 'Barchasi';
-  int? _chartHoverIndex;
+  final String _selectedCategory = 'Barchasi';
+  String _selectedPeriod = 'Kunlik';
+  String _selectedTopPeriod = 'Bugun';
+  DateTime? _topDay; // kalendardan tanlangan kun (kartalar uchun); null = bugun
+  DateTime? _chartDay; // grafikdagi kunlik ko'rinish uchun tanlangan kun; null = bugun
 
-  String _fmtShortDate(DateTime d) =>
+  static String _dayLabel(DateTime d) =>
       '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
-  Future<void> _pickChartDate() async {
-    final now = DateTime.now();
-    final initial = _selectedChartDate ?? now;
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial.isAfter(now) ? now : initial,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(now.year + 2),
-      helpText: 'Savdo dinamikasi kunini tanlang',
-      cancelText: 'Bekor qilish',
-      confirmText: 'Tanlash',
-    );
-    if (picked != null && mounted) {
-      setState(() {
-        _selectedChartDate = picked;
-        _selectedPeriod = 'Kalendar';
-        _chartHoverIndex = null;
-      });
-    }
+  static bool _isToday(DateTime d) {
+    final n = DateTime.now();
+    return d.year == n.year && d.month == n.month && d.day == n.day;
   }
 
-  Future<void> _pickTopDate() async {
+  Future<DateTime?> _pickDay(DateTime? current) {
     final now = DateTime.now();
-    final initial = _selectedTopDate ?? now;
-    final picked = await showDatePicker(
+    return showDatePicker(
       context: context,
-      initialDate: initial.isAfter(now) ? now : initial,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(now.year + 2),
-      helpText: 'Hisobot kunini tanlang',
+      initialDate: current ?? now,
+      firstDate: DateTime(2024, 1, 1),
+      lastDate: DateTime(now.year, now.month, now.day),
+      helpText: 'Kunni tanlang',
       cancelText: 'Bekor qilish',
       confirmText: 'Tanlash',
     );
-    if (picked != null && mounted) {
-      setState(() {
-        _selectedTopDate = picked;
-        _selectedTopPeriod = 'Kalendar';
-      });
-    }
   }
+  String _selectedTag = 'Barchasi';
+  int? _chartHoverIndex;
 
   @override
   void initState() {
@@ -243,7 +223,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
-                            flex: 4,
+                            flex: 1,
                             child: _buildRecentOrdersCard(
                               f,
                               displaySales,
@@ -252,7 +232,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                           const SizedBox(width: 16),
                           Expanded(
-                            flex: 3,
+                            flex: 1,
                             child: _buildRestockAiCard(
                               products,
                               sales,
@@ -261,7 +241,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                           const SizedBox(width: 16),
                           Expanded(
-                            flex: 3,
+                            flex: 1,
                             child: _buildTasksQueueCard(
                               tasks,
                               height: 390,
@@ -305,7 +285,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     required List<SaleResult> sales,
     required List<Product> products,
     required String period,
-    DateTime? customDate,
   }) {
     if (period == 'Barchasi') {
       final margin = f.revenue > 0 ? (f.netProfit / f.revenue * 100) : 33.7;
@@ -325,19 +304,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     final now = DateTime.now();
     DateTime filterStart;
-    DateTime filterEnd = now.add(const Duration(minutes: 5));
+    var filterEnd = now.add(const Duration(minutes: 5));
     DateTime prevStart;
     DateTime prevEnd;
 
-    if (period == 'Kalendar' && customDate != null) {
-      filterStart = DateTime(customDate.year, customDate.month, customDate.day);
-      filterEnd = filterStart.add(const Duration(days: 1));
-      prevStart = filterStart.subtract(const Duration(days: 1));
+    if (period == 'Bugun') {
+      final d = _topDay ?? now;
+      filterStart = DateTime(d.year, d.month, d.day);
+      prevStart = DateTime(d.year, d.month, d.day - 1);
       prevEnd = filterStart;
-    } else if (period == 'Bugun') {
-      filterStart = DateTime(now.year, now.month, now.day);
-      prevStart = DateTime(now.year, now.month, now.day - 1);
-      prevEnd = filterStart;
+      if (_topDay != null && !_isToday(_topDay!)) {
+        filterEnd = DateTime(d.year, d.month, d.day + 1);
+      }
     } else if (period == 'Haftalik') {
       filterStart = DateTime(now.year, now.month, now.day)
           .subtract(const Duration(days: 6));
@@ -430,7 +408,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       sales: sales,
       products: products,
       period: _selectedTopPeriod,
-      customDate: _selectedTopDate,
     );
 
     // 1. Daromad kartasi badge matni (Real o'sish foizi)
@@ -441,15 +418,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final revGrowth =
           ((stats.revenue - stats.prevRevenue) / stats.prevRevenue * 100);
       final sign = revGrowth >= 0 ? '+' : '';
-      final compText = _selectedTopPeriod == 'Kalendar'
-          ? 'Oldingi kunga nisbatan'
-          : _selectedTopPeriod == 'Bugun'
-              ? 'Kechagiga nisbatan'
-              : _selectedTopPeriod == 'Haftalik'
-                  ? 'O‘tgan haftaga nisbatan'
-                  : _selectedTopPeriod == 'Oylik'
-                      ? 'O‘tgan oyga nisbatan'
-                      : 'O‘tgan yilga nisbatan';
+      final compText = _selectedTopPeriod == 'Bugun'
+          ? 'Kechagiga nisbatan'
+          : _selectedTopPeriod == 'Haftalik'
+              ? 'O‘tgan haftaga nisbatan'
+              : _selectedTopPeriod == 'Oylik'
+                  ? 'O‘tgan oyga nisbatan'
+                  : 'O‘tgan yilga nisbatan';
       badgeRevenue = '$sign${revGrowth.toStringAsFixed(0)}% $compText';
     } else {
       badgeRevenue = stats.revenue > 0
@@ -517,7 +492,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       badgeText: badgeRevenue,
       icon: Icons.shopping_bag_outlined,
       height: topCardHeight,
-      onTap: () => widget.onNavigate?.call('sales'),
+      onTap: () => widget.onNavigateLabel?.call('Savdolar'),
     );
 
     final card2 = _TopLightStatCard(
@@ -528,7 +503,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       iconColor: AppColors.green,
       iconBg: AppColors.greenSoft,
       height: topCardHeight,
-      onTap: () => widget.onNavigate?.call('finance'),
+      onTap: () => widget.onNavigateLabel?.call('Moliya'),
     );
 
     final card3 = _TopGaugeStatCard(
@@ -538,7 +513,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       icon: Icons.pending_actions_rounded,
       ringColor: const Color(0xFFC77700),
       height: topCardHeight,
-      onTap: () => widget.onNavigate?.call('debts'),
+      onTap: () => widget.onNavigateLabel?.call('Nasiyalar'),
     );
 
     final card4 = _TopSpeedGaugeCard(
@@ -550,93 +525,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ? Icons.trending_up_rounded
           : Icons.trending_down_rounded,
       height: topCardHeight,
-      onTap: () => widget.onNavigate?.call('finance'),
+      onTap: () => widget.onNavigateLabel?.call('Moliya'),
     );
 
     final periods = ['Bugun', 'Haftalik', 'Oylik', 'Yillik', 'Barchasi'];
-    final topPeriodTitle =
-        (_selectedTopPeriod == 'Kalendar' && _selectedTopDate != null)
-            ? _fmtShortDate(_selectedTopDate!)
-            : _selectedTopPeriod;
-
-    Widget buildPeriodPill(String p,
-        {EdgeInsets padding =
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        double fontSize = 11.5,
-        bool centered = false}) {
-      final active = _selectedTopPeriod == p;
-      return GestureDetector(
-        onTap: () => setState(() => _selectedTopPeriod = p),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: padding,
-          alignment: centered ? Alignment.center : null,
-          decoration: BoxDecoration(
-            color: active
-                ? (context.isDark ? AppColors.neonLime : AppColors.darkCard)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Text(
-            p,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: fontSize,
-              fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-              color: active
-                  ? (context.isDark ? AppColors.ink : Colors.white)
-                  : context.mutedColor,
-            ),
-          ),
-        ),
-      );
-    }
-
-    Widget buildTopCalendarPill({double fontSize = 11.5}) {
-      final active = _selectedTopPeriod == 'Kalendar' && _selectedTopDate != null;
-      final label = active
-          ? '${_selectedTopDate!.day.toString().padLeft(2, '0')}.${_selectedTopDate!.month.toString().padLeft(2, '0')}'
-          : 'Kalendar';
-      return GestureDetector(
-        onTap: _pickTopDate,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: active
-                ? (context.isDark ? AppColors.neonLime : AppColors.darkCard)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.calendar_month_rounded,
-                size: 13.5,
-                color: active
-                    ? (context.isDark ? AppColors.ink : Colors.white)
-                    : context.mutedColor,
-              ),
-              const SizedBox(width: 4),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: fontSize,
-                  fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                  color: active
-                      ? (context.isDark ? AppColors.ink : Colors.white)
-                      : context.mutedColor,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
 
     Widget buildPeriodSelector({bool isFullWidth = false}) {
       return Container(
@@ -652,21 +544,54 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 builder: (context, constraints) {
                   final availableW = constraints.maxWidth;
                   final canDistributeEvenly =
-                      availableW >= (periods.length * 64.0 + 92.0);
+                      availableW >= (periods.length * 62.0);
                   if (canDistributeEvenly) {
                     return Row(
                       children: [
                         for (final p in periods) ...[
                           Expanded(
-                            child: buildPeriodPill(
-                              p,
-                              padding: const EdgeInsets.symmetric(vertical: 7),
-                              centered: true,
+                            child: GestureDetector(
+                              onTap: () =>
+                                  setState(() {
+                                _selectedTopPeriod = p;
+                                _topDay = null;
+                              }),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 180),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 7),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: _selectedTopPeriod == p
+                                      ? (context.isDark
+                                          ? AppColors.neonLime
+                                          : AppColors.darkCard)
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: Text(
+                                  (p == 'Bugun' && _topDay != null && !_isToday(_topDay!))
+                                      ? _dayLabel(_topDay!)
+                                      : p,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: _selectedTopPeriod == p
+                                        ? FontWeight.w700
+                                        : FontWeight.w600,
+                                    color: _selectedTopPeriod == p
+                                        ? (context.isDark
+                                            ? AppColors.ink
+                                            : Colors.white)
+                                        : context.mutedColor,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 4),
+                          if (p != periods.last) const SizedBox(width: 4),
                         ],
-                        buildTopCalendarPill(),
                       ],
                     );
                   } else {
@@ -677,14 +602,44 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           for (final p in periods) ...[
-                            buildPeriodPill(
-                              p,
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 7),
+                            GestureDetector(
+                              onTap: () =>
+                                  setState(() {
+                                _selectedTopPeriod = p;
+                                _topDay = null;
+                              }),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 180),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 7),
+                                decoration: BoxDecoration(
+                                  color: _selectedTopPeriod == p
+                                      ? (context.isDark
+                                          ? AppColors.neonLime
+                                          : AppColors.darkCard)
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: Text(
+                                  (p == 'Bugun' && _topDay != null && !_isToday(_topDay!))
+                                      ? _dayLabel(_topDay!)
+                                      : p,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: _selectedTopPeriod == p
+                                        ? FontWeight.w700
+                                        : FontWeight.w600,
+                                    color: _selectedTopPeriod == p
+                                        ? (context.isDark
+                                            ? AppColors.ink
+                                            : Colors.white)
+                                        : context.mutedColor,
+                                  ),
+                                ),
+                              ),
                             ),
-                            const SizedBox(width: 4),
+                            if (p != periods.last) const SizedBox(width: 4),
                           ],
-                          buildTopCalendarPill(),
                         ],
                       ),
                     );
@@ -698,15 +653,43 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     for (final p in periods) ...[
-                      buildPeriodPill(
-                        p,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 6),
-                        fontSize: 11,
+                      GestureDetector(
+                        onTap: () => setState(() {
+                                _selectedTopPeriod = p;
+                                _topDay = null;
+                              }),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: _selectedTopPeriod == p
+                                ? (context.isDark
+                                    ? AppColors.neonLime
+                                    : AppColors.darkCard)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Text(
+                            (p == 'Bugun' && _topDay != null && !_isToday(_topDay!))
+                                ? _dayLabel(_topDay!)
+                                : p,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: _selectedTopPeriod == p
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                              color: _selectedTopPeriod == p
+                                  ? (context.isDark
+                                      ? AppColors.ink
+                                      : Colors.white)
+                                  : context.mutedColor,
+                            ),
+                          ),
+                        ),
                       ),
-                      const SizedBox(width: 4),
+                      if (p != periods.last) const SizedBox(width: 4),
                     ],
-                    buildTopCalendarPill(fontSize: 11),
                   ],
                 ),
               ),
@@ -734,7 +717,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '$topPeriodTitle bo‘yicha tushum va sof foyda hisobi',
+                  '${(_selectedTopPeriod == 'Bugun' && _topDay != null) ? _dayLabel(_topDay!) : _selectedTopPeriod} bo‘yicha tushum va sof foyda hisobi',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, color: context.mutedColor),
@@ -744,6 +727,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           const SizedBox(width: 12),
           buildPeriodSelector(isFullWidth: false),
+          const SizedBox(width: 4),
+          IconButton(
+            tooltip: 'Kunni tanlash (kalendar)',
+            icon: Icon(Icons.calendar_month_rounded,
+                color: _topDay != null ? AppColors.danger : context.inkColor),
+            onPressed: () async {
+              final d = await _pickDay(_topDay);
+              if (d == null || !mounted) return;
+              setState(() {
+                _selectedTopPeriod = 'Bugun';
+                _topDay = _isToday(d) ? null : d;
+              });
+            },
+          ),
         ],
       );
     } else {
@@ -760,11 +757,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           const SizedBox(height: 2),
           Text(
-            '$topPeriodTitle bo‘yicha tushum va sof foyda hisobi',
+            '${(_selectedTopPeriod == 'Bugun' && _topDay != null) ? _dayLabel(_topDay!) : _selectedTopPeriod} bo‘yicha tushum va sof foyda hisobi',
             style: TextStyle(fontSize: 12, color: context.mutedColor),
           ),
           const SizedBox(height: 10),
-          buildPeriodSelector(isFullWidth: true),
+          Row(
+            children: [
+              Expanded(child: buildPeriodSelector(isFullWidth: true)),
+              const SizedBox(width: 4),
+              IconButton(
+            tooltip: 'Kunni tanlash (kalendar)',
+            icon: Icon(Icons.calendar_month_rounded,
+                color: _topDay != null ? AppColors.danger : context.inkColor),
+            onPressed: () async {
+              final d = await _pickDay(_topDay);
+              if (d == null || !mounted) return;
+              setState(() {
+                _selectedTopPeriod = 'Bugun';
+                _topDay = _isToday(d) ? null : d;
+              });
+            },
+          ),
+            ],
+          ),
         ],
       );
     }
@@ -894,7 +909,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     required List<StockMovementRecord> movements,
     required String period,
     required String category,
-    DateTime? customDate,
   }) {
     final now = DateTime.now();
     final catProductIds = catProducts.map((p) => p.id).toSet();
@@ -1004,40 +1018,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
     List<double> salesPoints;
     List<double> stockPoints;
 
-    if (period == 'Bugun' || (period == 'Kalendar' && customDate != null)) {
-      final targetDay = period == 'Kalendar' && customDate != null
-          ? DateTime(customDate.year, customDate.month, customDate.day)
-          : DateTime(now.year, now.month, now.day);
-      final dayTag = period == 'Bugun' ? 'Bugun' : _fmtShortDate(targetDay);
+    if (period == 'Kunlik') {
+      // Tanlangan kun (standart: bugun) 2 soatlik bo'laklarda
+      final d = _chartDay ?? now;
+      final dayStart = DateTime(d.year, d.month, d.day);
       labels = <String>[];
       fullLabels = <String>[];
-      salesPoints = List.filled(8, 0.0);
-      stockPoints = List.filled(8, currentCatStock);
-
-      for (int i = 0; i < 8; i++) {
-        final h1 = i * 3;
-        final h2 = (i + 1) * 3;
-        final h1Str = h1.toString().padLeft(2, '0');
-        final h2Str = h2.toString().padLeft(2, '0');
-        final bStart = targetDay.add(Duration(hours: h1));
-        final bEnd = targetDay.add(Duration(hours: h2));
-        labels.add('$h1Str-$h2Str');
-        fullLabels.add('$dayTag, $h1Str:00 - $h2Str:00');
-
-        double slotSales = 0.0;
-        if (!bStart.isAfter(now)) {
-          for (final s in sales) {
-            final sDate = s.createdAt?.toLocal();
-            if (sDate != null &&
-                !sDate.isBefore(bStart) &&
-                sDate.isBefore(bEnd)) {
-              slotSales += getSaleAmountForCategory(s);
-            }
+      salesPoints = List.filled(12, 0.0);
+      stockPoints = List.filled(12, currentCatStock);
+      for (int i = 0; i < 12; i++) {
+        final bStart = dayStart.add(Duration(hours: i * 2));
+        final bEnd = dayStart.add(Duration(hours: i * 2 + 2));
+        final h1 = (i * 2).toString().padLeft(2, '0');
+        final h2 = (i * 2 + 2).toString().padLeft(2, '0');
+        labels.add(h1);
+        fullLabels.add('${dayStart.day}-${monthNames[dayStart.month - 1]}, $h1:00–$h2:00');
+        double bSales = 0.0;
+        for (final s in sales) {
+          final sDate = s.createdAt?.toLocal();
+          if (sDate != null && !sDate.isBefore(bStart) && sDate.isBefore(bEnd)) {
+            bSales += getSaleAmountForCategory(s);
           }
         }
-        salesPoints[i] = slotSales;
-        stockPoints[i] =
-            !bEnd.isAfter(now) ? getStockAtTime(bEnd) : currentCatStock;
+        salesPoints[i] = bSales;
+        stockPoints[i] = bEnd.isBefore(now) ? getStockAtTime(bEnd) : currentCatStock;
       }
     } else if (period == 'Haftalik') {
       labels = <String>[];
@@ -1207,7 +1211,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       movements: movements,
       period: _selectedPeriod,
       category: 'Barchasi',
-      customDate: _selectedChartDate,
     );
 
     final labels = chartData.labels;
@@ -1232,11 +1235,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final scaleStockMax = _calculateNiceMax(peakStock);
     final scaleSaleMax = _calculateNiceMax(peakSale);
 
-    final hoverIndex = (_chartHoverIndex != null &&
-            _chartHoverIndex! < salesPoints.length &&
-            _chartHoverIndex! < fullLabels.length)
-        ? _chartHoverIndex
-        : null;
+    final hoverIndex = _chartHoverIndex;
     final activeStockVal =
         hoverIndex != null ? stockPoints[hoverIndex] : catStockVal;
     final activeSaleVal =
@@ -1246,51 +1245,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return LayoutBuilder(
       builder: (context, cardConstraints) {
         final isCompact = cardConstraints.maxWidth < 950;
-        final isCustomChartDate =
-            _selectedPeriod == 'Kalendar' && _selectedChartDate != null;
-        final chartPeriodLabel = isCustomChartDate
-            ? _fmtShortDate(_selectedChartDate!)
-            : _selectedPeriod;
 
         final periodDropdown = PopupMenuButton<String>(
           initialValue: _selectedPeriod,
           tooltip: 'Davrni tanlash',
-          onSelected: (v) {
-            if (v == 'Kalendar') {
-              _pickChartDate();
-            } else {
+          onSelected: (v) async {
+            if (v == '__day__') {
+              final d = await _pickDay(_chartDay);
+              if (d == null || !mounted) return;
               setState(() {
-                _selectedPeriod = v;
-                _chartHoverIndex = null;
+                _selectedPeriod = 'Kunlik';
+                _chartDay = _isToday(d) ? null : d;
               });
+              return;
             }
+            setState(() {
+              _selectedPeriod = v;
+              if (v == 'Kunlik') _chartDay = null;
+            });
           },
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          itemBuilder: (_) => [
-            const PopupMenuItem(value: 'Bugun', child: Text('Bugun')),
-            const PopupMenuItem(value: 'Haftalik', child: Text('Haftalik')),
-            const PopupMenuItem(value: 'Oylik', child: Text('Oylik')),
-            const PopupMenuItem(value: 'Yillik', child: Text('Yillik')),
-            const PopupMenuDivider(height: 1),
-            PopupMenuItem(
-              value: 'Kalendar',
-              child: Row(
-                children: [
-                  const Icon(Icons.calendar_month_rounded, size: 16),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      _selectedChartDate != null
-                          ? _fmtShortDate(_selectedChartDate!)
-                          : 'Kalendar',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'Kunlik', child: Text('Bugun (2 soatlik)')),
+            PopupMenuItem(value: '__day__', child: Text('Kunni tanlash…')),
+            PopupMenuItem(value: 'Haftalik', child: Text('Haftalik')),
+            PopupMenuItem(value: 'Oylik', child: Text('Oylik')),
+            PopupMenuItem(value: 'Yillik', child: Text('Yillik')),
           ],
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -1301,13 +1282,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (isCustomChartDate) ...[
-                  Icon(Icons.calendar_month_rounded,
-                      size: 13.5, color: context.inkColor),
-                  const SizedBox(width: 4),
-                ],
                 Text(
-                  chartPeriodLabel,
+                  _selectedPeriod == 'Kunlik'
+                      ? (_chartDay != null ? _dayLabel(_chartDay!) : 'Bugun')
+                      : _selectedPeriod,
                   style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
@@ -1324,7 +1302,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final legendDots = [
           _LegendDot(
             color: context.isDark ? const Color(0xFF10B981) : AppColors.green,
-            label: hoverIndex != null
+            label: _chartHoverIndex != null
                 ? 'Sotuv: ${money(activeSaleVal)}'
                 : 'Sotuv: ${money(catSalesVal)}',
           ),
@@ -1364,11 +1342,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            isCustomChartDate
-                                ? '${_fmtShortDate(_selectedChartDate!)} bo‘yicha savdo ko‘rsatkichi'
-                                : (_selectedPeriod == 'Bugun'
-                                    ? 'Bugungi soatbay savdo ko‘rsatkichi'
-                                    : 'Davr bo‘yicha savdo ko‘rsatkichi'),
+                            'Davr bo‘yicha savdo ko‘rsatkichi',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -1406,11 +1380,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            isCustomChartDate
-                                ? '${_fmtShortDate(_selectedChartDate!)} bo‘yicha tushum va savdo ko‘rsatkichi'
-                                : (_selectedPeriod == 'Bugun'
-                                    ? 'Bugungi soatbay tushum va savdo ko‘rsatkichi'
-                                    : 'Davr bo‘yicha tushum va savdo ko‘rsatkichi'),
+                            'Davr bo‘yicha tushum va savdo ko‘rsatkichi',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -1591,11 +1561,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                                 borderRadius:
                                                     BorderRadius.circular(6),
                                               ),
-                                              child: Text(
+                                              child: const Text(
                                                 'Savdo',
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                     color: Color(0xFF9CA3AF),
                                                     fontSize: 9.5,
                                                     fontWeight:
@@ -1688,7 +1658,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
 
     return InkWell(
-      onTap: () => widget.onNavigate?.call('products'),
+      onTap: () => widget.onNavigateLabel?.call('Ombor'),
       borderRadius: BorderRadius.circular(12),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
@@ -1786,13 +1756,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildTagsAndStockTableCard(List<Product> products, {double? height}) {
+    products = products.where((p) => !_isServiceProduct(p)).toList();
     final lowStock =
         products.where((p) => p.stock > 0 && p.stock <= p.minStock).toList();
     final outOfStock = products.where((p) => p.stock <= 0).toList();
     final inStock = products.where((p) => p.stock > p.minStock).toList();
     final sortProducts = products.where((p) => p.hasSorts).toList();
 
-    final tags = ['Barchasi', 'Kam qolgan', 'Tugagan', 'Yetarli', 'Sortli'];
+    final tags = ['Barchasi', 'Kam qolgan', 'Tugagan', 'Yetarli'];
 
     if (!tags.contains(_selectedTag)) {
       _selectedTag = 'Barchasi';
@@ -1867,7 +1838,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                   const SizedBox(width: 8),
                   InkWell(
-                    onTap: () => widget.onNavigate?.call('products'),
+                    onTap: () => widget.onNavigateLabel?.call('Ombor'),
                     borderRadius: BorderRadius.circular(8),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
@@ -2033,8 +2004,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               const SizedBox(width: 8),
               InkWell(
-                onTap: () => widget.onNavigate
-                    ?.call(sales.isNotEmpty ? 'sales' : 'pos'),
+                onTap: () => widget.onNavigateLabel?.call(sales.isNotEmpty ? 'Savdolar' : 'Savdo (POS)'),
                 borderRadius: BorderRadius.circular(8),
                 child: Padding(
                   padding:
@@ -2083,7 +2053,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   color: context.mutedColor, fontSize: 11)),
                           const SizedBox(height: 10),
                           FilledButton.tonal(
-                            onPressed: () => widget.onNavigate?.call('pos'),
+                            onPressed: () => widget.onNavigateLabel?.call('Savdo (POS)'),
                             style: FilledButton.styleFrom(
                               backgroundColor: context.isDark
                                   ? AppColors.neonLime
@@ -2136,7 +2106,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             TextStyle(color: context.mutedColor, fontSize: 11)),
                     const SizedBox(height: 10),
                     FilledButton.tonal(
-                      onPressed: () => widget.onNavigate?.call('pos'),
+                      onPressed: () => widget.onNavigateLabel?.call('Savdo (POS)'),
                       style: FilledButton.styleFrom(
                         backgroundColor: context.isDark
                             ? AppColors.neonLime
@@ -2315,7 +2285,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             FilledButton(
               onPressed: () {
                 Navigator.pop(ctx);
-                widget.onNavigate?.call('debts'); // Nasiyalar sahifasiga o'tish
+                widget.onNavigateLabel?.call('Nasiyalar'); // Nasiyalar sahifasiga o'tish
               },
               style: FilledButton.styleFrom(
                 backgroundColor:
@@ -2355,8 +2325,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
   // 3. Pastki o'rta: AI Zaxira Tavsiyasi (AI Restock Recommendation)
   // ---------------------------------------------------------------------------
 
+  /// Xizmatlar (kesish, faska, silliqlash...) omborda saqlanmaydi: qoldiq tahlilida hisobga olinmaydi
+  static bool _isServiceProduct(Product p) =>
+      p.isService || p.sku.trim().toUpperCase().startsWith('SRV-');
+
   List<AiRestockItem> _calculateAiRecommendations(
       List<Product> products, List<SaleResult> sales) {
+    products = products.where((p) => !_isServiceProduct(p)).toList();
     final salesVolume = <int, double>{};
     for (final s in sales) {
       for (final it in s.items) {
@@ -2382,9 +2357,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             'Omborda butunlay tugagan! Zudlik bilan xarid yoki ishlab chiqarish kerak.';
         recommended = (daily * 30).clamp(20.0, 300.0).roundToDouble();
       } else if (stock < 15 || daysLeft <= 5) {
-        urgency = 'critical';
+        // Tugash arafasida: "Kam" guruhida (birinchi navbatda), "Tugagan" faqat qoldig'i 0
+        urgency = 'warning';
         reason =
-            'Zaxira ~$daysLeft kunga yetadi (Kunlik sotuv: ~${daily.toStringAsFixed(1)} ${p.unit}).';
+            'Tez orada tugaydi! Zaxira ~$daysLeft kunga yetadi (Kunlik sotuv: ~${daily.toStringAsFixed(1)} ${p.unit}).';
         recommended = ((daily * 30) - stock).clamp(10.0, 250.0).roundToDouble();
       } else if (stock < 35 || daysLeft <= 14) {
         urgency = 'warning';
@@ -2421,16 +2397,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _openQuickPurchase() async {
+    // Xaridlar bo'limidagi to'liq xarid oynasi ("Yangi mahsulot" tugmasisiz)
     final repos = context.read<AppRepositories>();
-    final ok = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => StockPurchaseDialog(
-        stockRepo: repos.stock,
-        productRepo: repos.products,
-      ),
+    final products = await repos.products.list();
+    if (!mounted) return;
+    final ok = await showNewPurchaseDialog(
+      context,
+      productRepo: repos.products,
+      stockRepo: repos.stock,
+      products: products.where((p) => !_isServiceProduct(p)).toList(),
+      allowNewProduct: false,
     );
-    if (ok == true && mounted) {
+    if (ok && mounted) {
       _reload();
     }
   }
@@ -2464,8 +2442,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             final filteredItems = items.where((it) {
-              if (filter == 'critical' && it.urgency != 'critical')
+              if (filter == 'critical' && it.urgency != 'critical') {
                 return false;
+              }
               if (filter == 'warning' && it.urgency != 'warning') return false;
               if (filter == 'optimal' && it.urgency != 'optimal') return false;
               if (search.trim().isNotEmpty) {
@@ -2616,7 +2595,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                             size: 12, color: AppColors.danger),
                                         SizedBox(width: 3),
                                         Flexible(
-                                          child: Text('Kritik',
+                                          child: Text('Tugagan',
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: TextStyle(
@@ -2786,7 +2765,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               ),
                               const SizedBox(width: 6),
                               ChoiceChip(
-                                label: Text('Kritik (${critical.length})',
+                                label: Text('Tugagan (${critical.length})',
                                     style: const TextStyle(fontSize: 11)),
                                 selected: filter == 'critical',
                                 onSelected: (_) =>
@@ -2836,16 +2815,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 final item = filteredItems[i];
                                 final isCrit = item.urgency == 'critical';
                                 final isWarn = item.urgency == 'warning';
-                                final isOut = item.currentStock <= 0;
 
                                 Color statusColor = AppColors.green;
                                 String statusText =
                                     'Yetarli (~${item.daysRemaining}k)';
                                 if (isCrit) {
                                   statusColor = AppColors.danger;
-                                  statusText = isOut
-                                      ? 'Tugagan'
-                                      : 'Kritik (~${item.daysRemaining}k)';
+                                  statusText = 'Tugagan';
                                 } else if (isWarn) {
                                   statusColor = const Color(0xFFD97706);
                                   statusText = 'Kam (~${item.daysRemaining}k)';
@@ -3126,53 +3102,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   borderRadius: BorderRadius.circular(14)),
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          OutlinedButton.icon(
-                            onPressed: () {
-                              Navigator.pop(ctx);
-                              _openQuickProduction();
-                            },
-                            icon: const Icon(
-                                Icons.precision_manufacturing_rounded,
-                                size: 16),
-                            label: const Text('Sexga topshiriq ochish',
-                                style: TextStyle(fontWeight: FontWeight.w700)),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: ctx.inkColor,
-                              side: BorderSide(color: ctx.borderColor),
-                              padding: const EdgeInsets.symmetric(vertical: 11),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14)),
-                            ),
-                          ),
                         ],
                       )
                     else
                       Row(
                         children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () {
-                                Navigator.pop(ctx);
-                                _openQuickProduction();
-                              },
-                              icon: const Icon(
-                                  Icons.precision_manufacturing_rounded,
-                                  size: 16),
-                              label: const Text('Sexga topshiriq ochish',
-                                  style:
-                                      TextStyle(fontWeight: FontWeight.w700)),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: ctx.inkColor,
-                                side: BorderSide(color: ctx.borderColor),
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14)),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
                           Expanded(
                             child: FilledButton.icon(
                               onPressed: () {
@@ -3272,24 +3206,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 6,
-                      runSpacing: 4,
+                    Row(
                       children: [
-                        Text(
-                          MediaQuery.sizeOf(context).width < 500
-                              ? 'AI Zaxira'
-                              : 'AI Zaxira Tavsiyasi',
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w800,
-                            color: context.inkColor,
-                            letterSpacing: -0.3,
+                        Flexible(
+                          child: Text(
+                            MediaQuery.sizeOf(context).width < 500
+                                ? 'AI Zaxira'
+                                : 'AI Zaxira Tavsiyasi',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                              color: context.inkColor,
+                              letterSpacing: -0.3,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
+                        const SizedBox(width: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 5, vertical: 1.5),
@@ -3361,7 +3295,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     const SizedBox(width: 4),
                     Text(
                       critical.isNotEmpty
-                          ? '${critical.length} ta kritik'
+                          ? '${critical.length} ta tugagan'
                           : (warning.isNotEmpty
                               ? '${warning.length} ta kam'
                               : 'Optimal'),
@@ -3482,154 +3416,75 @@ class _DashboardScreenState extends State<DashboardScreen> {
               final itemsListView = urgentList.isNotEmpty
                   ? ListView.separated(
                       padding: EdgeInsets.zero,
-                      itemCount: urgentList.take(2).length,
+                      itemCount: height == null
+                          ? urgentList.take(8).length
+                          : urgentList.length,
                       shrinkWrap: height == null,
-                      physics: const NeverScrollableScrollPhysics(),
-                      separatorBuilder: (_, __) => const SizedBox(height: 7),
+                      physics: height == null
+                          ? const NeverScrollableScrollPhysics()
+                          : const ClampingScrollPhysics(),
+                      separatorBuilder: (_, __) => Divider(
+                          height: 1, color: context.borderColor.withValues(alpha: 0.6)),
                       itemBuilder: (_, i) {
                         final it = urgentList[i];
                         final isCrit = it.urgency == 'critical';
                         final isOut = it.currentStock <= 0;
+                        final color = isOut
+                            ? AppColors.danger
+                            : (isCrit ? AppColors.danger : const Color(0xFFD97706));
+                        // Qoldiq o'lchov birligida (necha kunga yetishi emas)
+                        final status = isOut
+                            ? 'Tugagan'
+                            : '${qty(it.currentStock)} ${it.product.unit} qoldi';
 
-                        return Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 7),
-                          decoration: BoxDecoration(
-                            color: context.isDark
-                                ? const Color(0xFF1A222C)
-                                : const Color(0xFFF9FAFB),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: isCrit
-                                  ? AppColors.danger.withValues(alpha: 0.3)
-                                  : context.borderColor,
-                            ),
-                          ),
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
                           child: Row(
                             children: [
-                              ProductThumbnail(
-                                imageUrl: it.product.imageUrl,
-                                name: it.product.name,
-                                size: 34,
-                                borderRadius: 10,
+                              Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                    color: color, shape: BoxShape.circle),
                               ),
                               const SizedBox(width: 8),
                               Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      it.product.name,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 12,
-                                        color: context.inkColor,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Wrap(
-                                      spacing: 4,
-                                      runSpacing: 2,
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      children: [
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 5, vertical: 1.5),
-                                          decoration: BoxDecoration(
-                                            color: isOut
-                                                ? AppColors.danger
-                                                    .withValues(alpha: 0.15)
-                                                : (isCrit
-                                                    ? const Color(0xFFF59E0B)
-                                                        .withValues(alpha: 0.15)
-                                                    : context.borderColor
-                                                        .withValues(
-                                                            alpha: 0.3)),
-                                            borderRadius:
-                                                BorderRadius.circular(6),
-                                          ),
-                                          child: Text(
-                                            isOut
-                                                ? '🔥 Tugagan'
-                                                : (it.daysRemaining <= 5
-                                                    ? '⏳ ~${it.daysRemaining} kun'
-                                                    : 'Qoldiq: ${qty(it.currentStock)}'),
-                                            style: TextStyle(
-                                              fontSize: 9.5,
-                                              fontWeight: FontWeight.w700,
-                                              color: isOut
-                                                  ? AppColors.danger
-                                                  : (isCrit
-                                                      ? const Color(0xFFD97706)
-                                                      : context.mutedColor),
-                                            ),
-                                          ),
-                                        ),
-                                        Text(
-                                          '~${it.dailyBurn.toStringAsFixed(1)} ${it.product.unit}/k',
-                                          style: TextStyle(
-                                              fontSize: 9.5,
-                                              color: context.mutedColor),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ],
-                                    ),
-                                  ],
+                                child: Text(
+                                  it.product.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                    color: context.inkColor,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 6),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 6, vertical: 2.5),
-                                    decoration: BoxDecoration(
-                                      color: isCrit
-                                          ? AppColors.danger
-                                              .withValues(alpha: 0.12)
-                                          : (context.isDark
-                                              ? AppColors.neonLime
-                                                  .withValues(alpha: 0.18)
-                                              : AppColors.greenSoft),
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(
-                                        color: isCrit
-                                            ? AppColors.danger
-                                                .withValues(alpha: 0.4)
-                                            : (context.isDark
-                                                ? AppColors.neonLime
-                                                    .withValues(alpha: 0.5)
-                                                : AppColors.green
-                                                    .withValues(alpha: 0.3)),
-                                      ),
-                                    ),
-                                    child: Text(
-                                      '+${qty(it.recommendedQty)} ${it.product.unit}',
-                                      style: TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w900,
-                                        color: isCrit
-                                            ? AppColors.danger
-                                            : (context.isDark
-                                                ? AppColors.neonLime
-                                                : const Color(0xFF065F46)),
-                                      ),
-                                    ),
+                              Text(
+                                status,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: color,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              SizedBox(
+                                width: 64,
+                                child: Text(
+                                  '+${qty(it.recommendedQty)} ${it.product.unit}',
+                                  textAlign: TextAlign.right,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w900,
+                                    color: context.isDark
+                                        ? AppColors.neonLime
+                                        : const Color(0xFF065F46),
                                   ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'Tavsiya',
-                                    style: TextStyle(
-                                        fontSize: 8.5,
-                                        color: context.mutedColor),
-                                  ),
-                                ],
+                                ),
                               ),
                             ],
                           ),
@@ -3841,7 +3696,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           SizedBox(
             width: double.infinity,
             child: OutlinedButton(
-              onPressed: () => widget.onNavigate?.call('production'),
+              onPressed: () => widget.onNavigateLabel?.call('Ishlab chiqarish'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: context.inkColor,
                 side: BorderSide(color: context.borderColor),

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'app_data_root.dart';
 import '../domain/models.dart';
 import '../core/brand.dart';
 import '../core/local_crypto.dart';
@@ -10,14 +11,12 @@ import 'local_storage_service.dart';
 /// Foydalanuvchi sessiyasini shifrlangan lokal xotirada saqlash.
 /// Android, Windows (DPAPI) va Vebda autentifikatsiya qilingan shifrda saqlanadi.
 class LocalSessionStore {
-  static const String _prefKey = 'namuna_kafel_session_v1';
+  static const String _prefKey = Brand.sessionPrefKey;
 
   static File? _getDesktopFile() {
     if (kIsWeb) return null;
     try {
-      final appData = Platform.environment['APPDATA'] ??
-          Platform.environment['HOME'] ??
-          Directory.systemTemp.path;
+      final appData = appDataRoot();
       final dir = Directory('$appData/${Brand.storageFolder}');
       if (!dir.existsSync()) {
         dir.createSync(recursive: true);

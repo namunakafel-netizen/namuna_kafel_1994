@@ -7,28 +7,28 @@ from sqlalchemy import select
 
 from ..database import get_db
 from ..deps import get_client_ip, get_current_user, log_audit, require_roles
-from .. import roles
+from .. import brand, roles
 from .. import models as m
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
 DEFAULT_COMPANY_INFO = {
-    "name": os.getenv("COMPANY_NAME", "NAMUNA KAFEL"),
-    "business_type": os.getenv("COMPANY_BUSINESS_TYPE", "Kafel va keramogranit savdosi"),
-    "address": os.getenv("COMPANY_ADDRESS", "Tinchlik ko‘chasi, 10-uy"),
+    "name": os.getenv("COMPANY_NAME", brand.COMPANY_NAME),
+    "business_type": os.getenv("COMPANY_BUSINESS_TYPE", brand.BUSINESS_TYPE),
+    "address": os.getenv("COMPANY_ADDRESS", brand.ADDRESS),
     "phones": (
         [p.strip() for p in os.environ["COMPANY_PHONES"].split(",") if p.strip()]
         if "COMPANY_PHONES" in os.environ
-        else ["+998 (91) 055-56-55", "+998 (90) 155-99-55"]
+        else list(brand.PHONES)
     ),
 }
 
 
 class CompanyInfoIn(BaseModel):
-    name: str = "NAMUNA KAFEL"
-    address: str = "Tinchlik ko‘chasi, 10-uy"
-    business_type: str = "Kafel va keramogranit savdosi"
-    phones: list[str] = ["+998 (91) 055-56-55", "+998 (90) 155-99-55"]
+    name: str = brand.COMPANY_NAME
+    address: str = brand.ADDRESS
+    business_type: str = brand.BUSINESS_TYPE
+    phones: list[str] = list(brand.PHONES)
 
 
 SERVICE_PRICES_KEY = "stone_service_prices"

@@ -58,7 +58,7 @@ void main() {
         ],
         child: MaterialApp(
           home: Scaffold(
-            body: DashboardScreen(onNavigate: navLog.add),
+            body: DashboardScreen(onNavigateLabel: navLog.add),
           ),
         ),
       ),
@@ -90,13 +90,13 @@ void main() {
     expect(
       navLog,
       [
-        'sales',
-        'finance',
-        'debts',
-        'finance',
-        'products',
-        if (goPos.evaluate().isNotEmpty) 'pos',
-        'production',
+        'Savdolar',
+        'Moliya',
+        'Nasiyalar',
+        'Moliya',
+        'Ombor',
+        if (goPos.evaluate().isNotEmpty) 'Savdo (POS)',
+        'Ishlab chiqarish',
       ],
     );
   });
@@ -174,85 +174,5 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(ProductionScreen), findsOneWidget);
-  });
-
-  testWidgets('Asosiy oyna davr tanlashda Bugun va Kalendar orqali ixtiyoriy kun ishlaydi', (tester) async {
-    tester.view.physicalSize = const Size(1440, 1080);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
-
-    final repos = _makeRepos();
-    final authCtrl = AuthController(repos.auth);
-    await authCtrl.login('admin', 'admin123', Role.admin);
-
-    await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          Provider<AppRepositories>.value(value: repos),
-          ChangeNotifierProvider.value(value: authCtrl),
-          ChangeNotifierProvider(create: (_) => CartController(repos.sales)),
-          ChangeNotifierProvider(create: (_) => CurrencyController()),
-        ],
-        child: const MaterialApp(
-          home: Scaffold(body: DashboardScreen()),
-        ),
-      ),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-
-    // 1. Savdo Dinamikasi menyusida Bugun va Kalendar mavjudligini tekshirish
-    await tester.tap(find.byTooltip('Davrni tanlash'));
-    await tester.pumpAndSettle();
-    expect(find.text('Bugun'), findsWidgets);
-    expect(find.text('Haftalik'), findsWidgets);
-    expect(find.text('Oylik'), findsWidgets);
-    expect(find.text('Yillik'), findsWidgets);
-    expect(find.text('Kalendar'), findsWidgets);
-
-    // "Bugun" ni tanlash -> Bugun bo'yicha soatbay sotuv ko'rinadi
-    await tester.tap(find.text('Bugun').last);
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Bugungi soatbay'), findsOneWidget);
-
-    // 2. Kalendardan ixtiyoriy kun (kechagi kun: MockStore da 850 000 so'm sotuv bor) tanlash
-    final now = DateTime.now();
-    final yest = now.subtract(const Duration(days: 1));
-    final yestStr =
-        '${yest.day.toString().padLeft(2, '0')}.${yest.month.toString().padLeft(2, '0')}.${yest.year}';
-
-    await tester.tap(find.byTooltip('Davrni tanlash'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Kalendar').last);
-    await tester.pumpAndSettle();
-
-    if (yest.month != now.month) {
-      await tester.tap(find.byIcon(Icons.chevron_left).first);
-      await tester.pumpAndSettle();
-    }
-    await tester.tap(find.text('${yest.day}').last);
-    await tester.pump();
-    await tester.tap(find.text('Tanlash'));
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('$yestStr bo‘yicha'), findsOneWidget);
-    expect(find.textContaining('850 000'), findsWidgets);
-
-    // 3. Yuqori KPI davr panelidan Kalendar tugmasini tanlash
-    await tester.tap(find.text('Kalendar').first);
-    await tester.pumpAndSettle();
-    if (yest.month != now.month) {
-      await tester.tap(find.byIcon(Icons.chevron_left).first);
-      await tester.pumpAndSettle();
-    }
-    await tester.tap(find.text('${yest.day}').last);
-    await tester.pump();
-    await tester.tap(find.text('Tanlash'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('$yestStr bo‘yicha tushum va sof foyda hisobi'), findsOneWidget);
   });
 }

@@ -12,32 +12,35 @@ class ApiException implements Exception {
 }
 
 class ApiClient {
-  ApiClient(this.baseUrl) : _client = http.Client();
+  ApiClient(this.baseUrl, {http.Client? client}) : _client = client ?? http.Client();
   String baseUrl;
   String? token;
+
+  /// 30 kunlik kalit: access token eskirsa, login so'ramasdan yangisini oladi.
   String? refreshToken;
   void Function(String? message)? onUnauthorized;
   Future<bool> Function()? onRefreshSession;
   Future<bool>? _refreshInFlight;
   final http.Client _client;
 
+  /// Bir vaqtda kelgan bir nechta 401 uchun faqat bitta yangilash so'rovi.
   Future<bool> _tryRefreshOnce() async {
     final cb = onRefreshSession;
     if (cb == null) return false;
-    if (_refreshInFlight != null) return _refreshInFlight!;
+    final running = _refreshInFlight;
+    if (running != null) return running;
     final fut = cb();
     _refreshInFlight = fut;
     try {
       return await fut;
     } finally {
-      if (identical(_refreshInFlight, fut)) {
-        _refreshInFlight = null;
-      }
+      if (identical(_refreshInFlight, fut)) _refreshInFlight = null;
     }
   }
 
   Future<dynamic> get(String path, {Map<String, String>? query}) => _send('GET', path, query: query);
-  Future<dynamic> post(String path, {Object? body}) => _send('POST', path, body: body);
+  Future<dynamic> post(String path, {Object? body, Duration timeout = const Duration(seconds: 35)}) =>
+      _send('POST', path, body: body, timeout: timeout);
   Future<dynamic> put(String path, {Object? body}) => _send('PUT', path, body: body);
   Future<dynamic> patch(String path, {Object? body}) => _send('PATCH', path, body: body);
   Future<dynamic> delete(String path) => _send('DELETE', path);
@@ -68,6 +71,7 @@ class ApiClient {
     req.headers['Accept'] = '*/*';
     if (token != null) req.headers['Authorization'] = 'Bearer $token';
 
+
     http.Response res;
     try {
       res = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 35)));
@@ -86,11 +90,14 @@ class ApiClient {
     return text;
   }
 
-  Future<dynamic> uploadFile(String path, List<int> bytes, String filename, {String fieldName = 'file'}) async {
+  Future<dynamic> uploadFile(String path, List<int> bytes, String filename,
+      {String fieldName = 'file', Map<String, String>? fields}) async {
     baseUrl = AppConfig.apiBaseUrl;
     final uri = Uri.parse('$baseUrl$path');
     final req = http.MultipartRequest('POST', uri);
     if (token != null) req.headers['Authorization'] = 'Bearer $token';
+
+    if (fields != null) req.fields.addAll(fields);
     req.files.add(http.MultipartFile.fromBytes(fieldName, bytes, filename: filename));
 
     http.Response res;
@@ -127,24 +134,23 @@ class ApiClient {
     return '$base$path';
   }
 
-  Future<dynamic> _send(
-    String method,
-    String path, {
-    Map<String, String>? query,
-    Object? body,
-    bool retriedAfterRefresh = false,
-  }) async {
+  Future<dynamic> _send(String method, String path,
+      {Map<String, String>? query,
+      Object? body,
+      Duration timeout = const Duration(seconds: 35),
+      bool retriedAfterRefresh = false}) async {
     baseUrl = AppConfig.apiBaseUrl;
     final uri = Uri.parse('$baseUrl$path').replace(queryParameters: query);
     final req = http.Request(method, uri)
       ..headers['Content-Type'] = 'application/json; charset=utf-8'
       ..headers['Accept'] = 'application/json';
     if (token != null) req.headers['Authorization'] = 'Bearer $token';
+
     if (body != null) req.body = jsonEncode(body);
 
     http.Response res;
     try {
-      res = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 35)));
+      res = await http.Response.fromStream(await _client.send(req).timeout(timeout));
     } on Exception {
       throw ApiException('Serverga ulanib bo‘lmadi. Internet va server manzilini tekshiring.');
     }
@@ -155,9 +161,9 @@ class ApiClient {
         !path.startsWith('/auth/login') &&
         !path.startsWith('/auth/refresh') &&
         !path.startsWith('/auth/logout')) {
-      final refreshed = await _tryRefreshOnce();
-      if (refreshed) {
-        return _send(method, path, query: query, body: body, retriedAfterRefresh: true);
+      if (await _tryRefreshOnce()) {
+        return _send(method, path,
+            query: query, body: body, timeout: timeout, retriedAfterRefresh: true);
       }
     }
 

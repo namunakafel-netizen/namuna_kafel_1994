@@ -875,6 +875,9 @@ class _UsersScreenState extends State<UsersScreen> {
       case Role.haydovchi:
         roleColor = const Color(0xFF0284C7);
         break;
+      case Role.studio:
+        roleColor = const Color(0xFF10B981);
+        break;
     }
 
     return Container(

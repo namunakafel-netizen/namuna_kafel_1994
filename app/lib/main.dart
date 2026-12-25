@@ -13,12 +13,15 @@ import 'state/auth_controller.dart';
 import 'state/cart_controller.dart';
 import 'state/currency_controller.dart';
 import 'state/theme_controller.dart';
+import 'data/app_updater.dart';
+import 'ui/auth_palette.dart';
 import 'ui/home_shell.dart';
 import 'ui/login_screen.dart';
 import 'ui/pin_lock_screen.dart';
+import 'ui/studio/studio_shell.dart';
 import 'core/brand.dart';
 
-void main() async {
+void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   await LocalStorageService.init();
   SystemChrome.setEnabledSystemUIMode(
@@ -27,7 +30,11 @@ void main() async {
   );
   _syncCompanyInfo();
   final repos = buildRepositories();
-  runApp(KafelApp(repos: repos));
+  // AI Reklama Studio alohida oynada (--studio) faqat studiyasi bor brendda
+  final studioOnly = Brand.studioEnabled && args.contains('--studio');
+  AppUpdater.launchArgs = args;
+  AuthPalette.studio = studioOnly;
+  runApp(NamunaApp(repos: repos, studioOnly: studioOnly));
   AutoBackupService.instance.start();
 }
 
@@ -49,9 +56,10 @@ Future<void> _syncCompanyInfo() async {
   } catch (_) {}
 }
 
-class KafelApp extends StatelessWidget {
-  const KafelApp({super.key, required this.repos});
+class NamunaApp extends StatelessWidget {
+  const NamunaApp({super.key, required this.repos, this.studioOnly = false});
   final AppRepositories repos;
+  final bool studioOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -92,16 +100,26 @@ class KafelApp extends StatelessWidget {
               home: Consumer<AuthController>(
                 builder: (ctx, auth, _) {
                   if (auth.loading && auth.user == null) {
-                    return const Scaffold(
-                      backgroundColor: AppColors.panel,
+                    return Scaffold(
+                      backgroundColor: AuthPalette.studio
+                          ? AuthPalette.background
+                          : AppColors.panel,
                       body: Center(
                         child: CircularProgressIndicator(
-                            color: AppColors.neonLime),
+                            color: AuthPalette.accent),
                       ),
                     );
                   }
                   if (auth.user == null) {
                     return const LoginScreen();
+                  }
+
+                  if (studioOnly) {
+                    return Scaffold(
+                      backgroundColor:
+                          Theme.of(ctx).scaffoldBackgroundColor,
+                      body: const SafeArea(child: AiReklamaStudioScreen()),
+                    );
                   }
 
                   return HomeShell(user: auth.user!);

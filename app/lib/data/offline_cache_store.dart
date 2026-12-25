@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'app_data_root.dart';
 import '../core/brand.dart';
 import '../core/local_crypto.dart';
 import 'local_storage_service.dart';
@@ -12,9 +13,7 @@ class OfflineCacheStore {
   static Directory? _getCacheDir() {
     if (kIsWeb) return null;
     try {
-      final appData = Platform.environment['APPDATA'] ??
-          Platform.environment['HOME'] ??
-          Directory.systemTemp.path;
+      final appData = appDataRoot();
       final dir = Directory('$appData/${Brand.storageFolder}/offline_cache');
       if (!dir.existsSync()) {
         dir.createSync(recursive: true);
@@ -33,7 +32,7 @@ class OfflineCacheStore {
 
   static String? _readString(String filename) {
     try {
-      final key = 'kafel_cache_$filename';
+      final key = '${Brand.cachePrefix}$filename';
       var raw = LocalStorageService.getString(key);
       if (raw == null || raw.trim().isEmpty) {
         final f = _getFile(filename);
@@ -56,7 +55,7 @@ class OfflineCacheStore {
 
   static void _writeString(String filename, String content) {
     try {
-      final key = 'kafel_cache_$filename';
+      final key = '${Brand.cachePrefix}$filename';
       final sealed = LocalCrypto.sealText(content);
       LocalStorageService.setString(key, sealed);
       final f = _getFile(filename);

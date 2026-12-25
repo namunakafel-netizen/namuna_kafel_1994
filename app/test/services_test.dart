@@ -466,9 +466,10 @@ void main() {
 
       expect(hasPolish, isTrue);
 
-      // Izohda metr soni va tosh turi to'liq yoziladi
-      final polish = cart.lines.firstWhere((l) => l.product.name.contains('Silliqlash'));
-      expect(polish.cutSpec, matches(RegExp(r'^[\d.]+ metr silliqlash \(Marmar\)$')));
+      // Chekda metr soni va tosh turi ko'rinishi kerak
+      final polish = cart.lines.firstWhere((item) => item.product.sku.startsWith('SRV-POLISH'));
+      expect(polish.cutSpec, matches(RegExp(r'^[\d.]+ metr silliqlash \((Marmar|Keramogranit)\)$')));
+      expect(double.parse(polish.cutSpec!.split(' ').first), polish.quantity);
 
     });
 

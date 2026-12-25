@@ -12,16 +12,11 @@ class AppConfig {
 
 /// Korxona rekvizitlari va aloqa ma'lumotlari (foydalanuvchi tomonidan tahrirlanadigan).
 class CompanyInfo {
-  static const String defaultName = 'NAMUNA KAFEL';
-  static const String defaultShortName = 'Namuna Kafel';
-  static const String defaultBusinessType =
-      'Kafel va keramogranit savdosi';
-  // Namuna Kafel manzili va telefonlari admin tomonidan Sozlamalarda kiritiladi
-  static const String defaultAddress = 'Tinchlik ko‘chasi, 10-uy';
-  static const List<String> defaultPhones = [
-    '+998 (91) 055-56-55',
-    '+998 (90) 155-99-55',
-  ];
+  static const String defaultName = Brand.companyName;
+  static const String defaultShortName = Brand.companyShortName;
+  static const String defaultBusinessType = Brand.companyBusinessType;
+  static const String defaultAddress = Brand.companyAddress;
+  static const List<String> defaultPhones = Brand.companyPhones;
 
   static String get name => LocalCompanyStore.getName() ?? defaultName;
   static String get shortName => defaultShortName;
