@@ -8,11 +8,14 @@ from starlette.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from .config import settings
+from . import brand
 from .database import Base, SessionLocal, engine, ensure_migrations
 from .models import User
 from .security import decode_token_claims, verify_file_signature
 from .routers import (
     ai,
+    ai_phase6,
+    public,
     attendance,
     audit,
     auth,
@@ -26,6 +29,7 @@ from .routers import (
     products,
     sales,
     stock,
+    studio,
     users,
     settings as settings_router,
 )
@@ -78,7 +82,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="Namuna Kafel API",
+    title=brand.API_TITLE,
     version="0.1.0",
     lifespan=lifespan,
     docs_url=None,
@@ -152,17 +156,17 @@ def get_protected_customer_upload(
 
 app.mount("/uploads/products", StaticFiles(directory=str(uploads_dir / "products")), name="uploads_products")
 
-for r in (ai, auth, audit, users, products, stock, customers, sales, production, finance, notifications, attendance, deliveries, settings_router, backup, maintenance):
+for r in (ai, ai_phase6, public, auth, users, products, stock, customers, sales, production, finance, notifications, attendance, deliveries, settings_router, backup, maintenance, studio, audit):
     app.include_router(r.router)
 
 
 @app.get("/")
 def root():
     return {
-        "title": "Namuna Kafel API",
+        "title": brand.API_TITLE,
         "status": "online",
         "ping": "/ping",
-        "version": "2.8-ai-log",
+        "version": "4.0-unified",
     }
 
 

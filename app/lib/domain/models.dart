@@ -25,7 +25,8 @@ enum Role {
   kassir('kassir', 'Kassir'),
   ishBoshqaruvchi('ish_boshqaruvchi', 'Ish boshqaruvchi'),
   ishchi('ishchi', 'Ishchi'),
-  haydovchi('haydovchi', 'Haydovchi');
+  haydovchi('haydovchi', 'Haydovchi'),
+  studio('studio', 'Reklama Studio (Monitor)');
 
   const Role(this.code, this.label);
   final String code;
@@ -854,11 +855,11 @@ class CartLine {
   int? cutPieces; // donasi
   String? cutSpec; // masalan: '1.2 × 0.6 m (2 sm, 5 dona)'
   double? unitPriceOverride;
-  /// Sotuvchi kassada qalamcha bilan bir martalik narx qo'ygan (aksiya).
-  /// Xizmatlar narxi ham unitPriceOverride orqali qo'yiladi, shuning uchun alohida belgi.
-  bool manualPrice;
-  /// Serverda tannarx yashirilgan rollar (masalan, kassir) uchun server check-price natijasi.
-  bool serverBelowCost;
+
+  /// Kassada qalamcha bilan shu savdo uchun qo'yilgan bir martalik narx.
+  /// Xizmat narxi va umumiy chegirma ham unitPriceOverride'ni o'zgartiradi,
+  /// shuning uchun qo'lda kiritilgan narx alohida saqlanadi.
+  double? manualPrice;
 
   CartLine(
     this.product, {
@@ -873,8 +874,7 @@ class CartLine {
     this.cutPieces,
     this.cutSpec,
     this.unitPriceOverride,
-    this.manualPrice = false,
-    this.serverBelowCost = false,
+    this.manualPrice,
   }) {
     if (product.hasSorts && sort == null) {
       sort = '1.5';
@@ -890,21 +890,23 @@ class CartLine {
 
   double get unitPrice => unitPriceOverride ?? product.priceForSort(sort);
 
-  /// Mahsulotning asosiy (ro'yxatdagi) narxi.
+  /// Mahsulotning asl (ro'yxatdagi) narxi.
   double get basePrice => product.priceForSort(sort);
 
-  /// Qo'lda pasaytirilgan narx tufayli berilgan aksiya summasi.
-  double get promoDiscount {
-    if (!manualPrice || unitPriceOverride == null) return 0;
-    final diff = basePrice - unitPriceOverride!;
-    return diff > 0 ? diff * baseQty : 0;
-  }
+  bool get isPriceLowered =>
+      manualPrice != null && manualPrice! < basePrice - 0.005;
+  bool get isPriceRaised =>
+      manualPrice != null && manualPrice! > basePrice + 0.005;
 
-  /// Sotish narxi mahsulot tannarxidan pastmi (xizmatlardan tashqari).
-  bool get isBelowCost =>
-      !product.isService &&
-      (serverBelowCost ||
-          (product.costPrice > 0 && unitPrice + 0.005 < product.costPrice));
+  /// Narx mahsulot tannarxidan pastmi (xizmatlarda tannarx tekshirilmaydi).
+  bool isBelowCostAt(double price) =>
+      !product.isService && price + 0.005 < product.costPrice;
+  bool get isBelowCost => isBelowCostAt(unitPrice);
+
+  /// Qalamcha bilan arzonlashtirishdan chiqqan chegirma (butun miqdor uchun).
+  double get priceDiscount =>
+      isPriceLowered ? (basePrice - manualPrice!) * baseQty : 0;
+
   double get baseQty {
     if (inPachka && product.effectiveBoxM2 != null) {
       return double.parse(
@@ -955,7 +957,6 @@ class CartLine {
         cutSpec: cutSpec,
         unitPriceOverride: unitPriceOverride,
         manualPrice: manualPrice,
-        serverBelowCost: serverBelowCost,
       );
 
   Map<String, dynamic> toJson() => {
@@ -990,7 +991,12 @@ class CartLine {
       cutPieces: (j['cutPieces'] as num?)?.toInt(),
       cutSpec: j['cutSpec']?.toString(),
       unitPriceOverride: (j['unitPriceOverride'] as num?)?.toDouble(),
-      manualPrice: j['manualPrice'] == true,
+      // Eski Namuna Kafel savatlarida manualPrice belgi (true) bo'lib saqlangan
+      manualPrice: j['manualPrice'] is num
+          ? (j['manualPrice'] as num).toDouble()
+          : (j['manualPrice'] == true
+              ? (j['unitPriceOverride'] as num?)?.toDouble()
+              : null),
     );
   }
 }
@@ -1190,10 +1196,19 @@ class SaleResult {
   final DateTime? fulfilledAt;
   final List<SaleItemRecord> items;
 
+  /// Mijozga muvaffaqiyatli yuborilgan qarz eslatmalari soni (SMS ketmay qolganlari hisoblanmaydi).
+  final int reminderCount;
+  final DateTime? lastReminderAt;
+
   bool get isOrder => status == 'order';
 
   /// Bekor qilingan chek: qatorlari saqlanadi, lekin hisob-kitobga kirmaydi.
   bool get isCancelled => status == 'cancelled';
+
+  /// Kurs berilmagan savdolarda server avval 1 yozgan: bu haqiqiy kurs emas,
+  /// chekda dollar qatori chiqmasligi kerak.
+  static double? _realRate(double? rate) =>
+      rate != null && rate > 1 ? rate : null;
 
   /// Kassada belgilash mumkin bo'lgan eng uzoq qaytarish muddati.
   static const maxReturnDays = 365;
@@ -1303,22 +1318,52 @@ class SaleResult {
     return null;
   }
 
-  static final RegExp _serviceRe =
+  static final RegExp _cancelRe = RegExp(
+      r'\[(?:Buyurtma bekor qilindi|Bekor qilindi):\s*(.*?)\s*\((\d{2}\.\d{2}\.\d{4})\)\s*(?:[—-]\s*sabab:\s*([^\]]*))?\]');
+
+  /// Chekni kim bekor qilgani (izohdan)
+  String? get cancelledBy => note == null ? null : _cancelRe.firstMatch(note!)?.group(1)?.trim();
+
+  /// Bekor qilingan sana (dd.mm.yyyy)
+  String? get cancelledOn => note == null ? null : _cancelRe.firstMatch(note!)?.group(2);
+
+  /// Bekor qilish sababi
+  String? get cancelReason {
+    final r = note == null ? null : _cancelRe.firstMatch(note!)?.group(3)?.trim();
+    return (r == null || r.isEmpty) ? null : r;
+  }
+
+  /// Bekor qilinishidan oldingi chek summasi (qatorlar yig'indisi)
+  double get itemsTotal => items.fold<double>(0, (a, it) => a + it.lineTotal);
+
+  /// Chegirma (aksiya) summasi raqamda — izohdagi "[Chegirma: 43 200 so'm]" dan
+  double get discountAmount {
+    final t = discountText;
+    if (t == null) return 0;
+    return double.tryParse(t.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+  }
+
+  static final RegExp _serviceFeeRe =
       RegExp(r'\[Xizmat\s*\(([^)]*)\):\s*\+?([^\]]+)\]', caseSensitive: false);
 
-  /// Sotuvga qo'shilgan xizmat haqi nomi (masalan, "Kesish") — izohdan olinadi
+  /// Sotuvga qo'shilgan xizmat haqi nomi, masalan "Xizmat (Kesish)"
   String? get serviceFeeLabel {
-    if (note == null || note!.isEmpty) return null;
-    final m = _serviceRe.firstMatch(note!);
-    final name = m?.group(1)?.trim();
+    final m = note == null ? null : _serviceFeeRe.firstMatch(note!);
     if (m == null) return null;
-    return (name == null || name.isEmpty) ? 'Xizmat' : 'Xizmat ($name)';
+    final name = m.group(1)?.trim() ?? '';
+    return name.isEmpty ? 'Xizmat' : 'Xizmat ($name)';
+  }
+
+  /// Sotuvga qo'shilgan xizmat haqi summasi raqamda
+  double get serviceFeeAmount {
+    final m = note == null ? null : _serviceFeeRe.firstMatch(note!);
+    if (m == null) return 0;
+    return double.tryParse(m.group(2)!.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
   }
 
   /// Sotuvga qo'shilgan xizmat haqi summasi (matn, masalan "50 000 so'm")
   String? get serviceFeeText {
-    if (note == null || note!.isEmpty) return null;
-    final m = _serviceRe.firstMatch(note!);
+    final m = note == null ? null : _serviceFeeRe.firstMatch(note!);
     final v = m?.group(2)?.trim();
     return (v == null || v.isEmpty) ? null : v;
   }
@@ -1372,6 +1417,8 @@ class SaleResult {
     this.fulfilledByName,
     this.fulfilledAt,
     this.items = const [],
+    this.reminderCount = 0,
+    this.lastReminderAt,
   });
 
   SaleResult copyWith({
@@ -1400,6 +1447,8 @@ class SaleResult {
     String? fulfilledByName,
     DateTime? fulfilledAt,
     List<SaleItemRecord>? items,
+    int? reminderCount,
+    DateTime? lastReminderAt,
   }) =>
       SaleResult(
         id: id ?? this.id,
@@ -1427,6 +1476,8 @@ class SaleResult {
         fulfilledByName: fulfilledByName ?? this.fulfilledByName,
         fulfilledAt: fulfilledAt ?? this.fulfilledAt,
         items: items ?? this.items,
+        reminderCount: reminderCount ?? this.reminderCount,
+        lastReminderAt: lastReminderAt ?? this.lastReminderAt,
       );
 
   factory SaleResult.fromJson(Map<String, dynamic> j) {
@@ -1437,7 +1488,7 @@ class SaleResult {
       total: parseNum(j['total']),
       paid: parseNum(j['paid']),
       debt: parseNum(j['debt']),
-      currencyRate: parseNumOrNull(j['currency_rate']),
+      currencyRate: _realRate(parseNumOrNull(j['currency_rate'])),
       paidUzs: parseNumOrNull(j['paid_uzs']),
       paidUsd: parseNumOrNull(j['paid_usd']),
       status: (j['status'] as String?) ?? 'completed',
@@ -1467,6 +1518,8 @@ class SaleResult {
       receiverDocOrCar: j['receiver_doc_or_car'] as String?,
       fulfilledByName: j['fulfilled_by_name'] as String?,
       fulfilledAt: parseDate(j['fulfilled_at']),
+      reminderCount: (j['reminder_count'] as num?)?.toInt() ?? 0,
+      lastReminderAt: parseDate(j['last_reminder_at']),
       items: itemsRaw != null
           ? itemsRaw
               .map((e) => SaleItemRecord.fromJson(e as Map<String, dynamic>))
@@ -1648,9 +1701,9 @@ class FinanceSummary {
         expenses: parseNum(j['expenses']),
         netProfit: parseNum(j['net_profit']),
         receivables: parseNum(j['receivables']),
+        refunds: parseNum(j['refunds']),
         stockValue: parseNum(j['stock_value']),
         stockCostValue: parseNum(j['stock_cost_value']),
-        refunds: parseNum(j['refunds']),
       );
 }
 

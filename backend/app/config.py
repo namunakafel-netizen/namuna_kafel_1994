@@ -39,6 +39,9 @@ class Settings:
     admin_username: str = os.getenv("ADMIN_USERNAME", "admin")
     # Faqat bo'sh bazani boshlang'ich to'ldirishda ishlatiladi; berilmasa tasodifiy parol
     admin_password: str = os.getenv("ADMIN_PASSWORD") or secrets.token_urlsafe(24)
+    # Gemini: AI Reklama Studio va Visual AI (kalit bo'lmasa demo rejim)
+    gemini_api_key: str = (os.getenv("GEMINI_API_KEY") or "").strip()
+    gemini_image_model: str = (os.getenv("GEMINI_IMAGE_MODEL") or "gemini-2.5-flash-image").strip()
     cors_origins: list[str] = [
         o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.strip()
     ]

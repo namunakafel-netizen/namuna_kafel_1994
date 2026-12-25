@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import '../core/config.dart';
+import '../core/brand.dart';
 import '../core/local_crypto.dart';
 import 'local_storage_service.dart';
 import 'repository_factory.dart';
@@ -214,7 +215,7 @@ class AutoBackupService extends ChangeNotifier {
 
   static Future<String> _documentsFolder() async {
     final docs = await getApplicationDocumentsDirectory();
-    return '${docs.path}${Platform.pathSeparator}Namuna Kafel zaxira';
+    return '${docs.path}${Platform.pathSeparator}${Brand.companyShortName} zaxira';
   }
 
   static Future<String> _tokenFromServer() async {

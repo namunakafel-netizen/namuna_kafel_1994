@@ -148,9 +148,12 @@ String _cleanAscii(String? text) {
 
 bool isReceiptQr(String code) {
   final c = code.trim().toUpperCase();
-  return c.startsWith('KAFEL-CHEK-') ||
-      c.startsWith('KAFEL-SALE-') ||
-      c.startsWith('KAFEL-') ||
+  return c.startsWith('KAFEL-') ||
+      c.startsWith('NTJ-') ||
+      c.startsWith('NTM-CHEK-') ||
+      c.startsWith('NTM-SALE-') ||
+      c.startsWith('STONEX-CHEK-') ||
+      c.startsWith('STONEX-SALE-') ||
       c.startsWith('CHEK-#') ||
       c.startsWith('CHEK-') ||
       c.startsWith('SALE-#') ||
@@ -301,8 +304,22 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
     if (sale.discountText != null) {
       sb.writeln('Chegirma       : -${sale.discountText!}');
     }
-    sb.writeln('JAMI SUMMA     : ${money(sale.total)}');
+    if (Brand.receiptShowsUsd &&
+        sale.currencyRate != null &&
+        sale.currencyRate! > 0) {
+      final rate = sale.currencyRate!;
+      final totalUsd = sale.total / rate;
+      sb.writeln('JAMI (So\'m)    : ${money(sale.total)}');
+      sb.writeln('JAMI (\$ USD)   : ${moneyUsd(totalUsd)}');
+      sb.writeln('Kurs (\$1 =)    : ${money(rate)}');
+    } else {
+      sb.writeln('JAMI SUMMA     : ${money(sale.total)}');
+    }
     sb.writeln('To\'landi       : ${money(sale.paid)} ($pMethodLabel)');
+    if (Brand.receiptShowsUsd && sale.paidUsd != null && sale.paidUsd! > 0) {
+      sb.writeln(
+          'To\'lov tafsili : ${money(sale.paidUzs ?? 0)} + ${moneyUsd(sale.paidUsd!)}');
+    }
     if (sale.debt > 0.005) {
       sb.writeln('Qoldiq nasiya  : ${money(sale.debt)}');
       if (sale.debtDueDate != null) {
@@ -429,7 +446,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
     final pageSize = is58mm ? '58mm auto' : '80mm auto';
     final fontSize = is58mm ? '11px' : '12.5px';
     final titleSize = is58mm ? '14px' : '16px';
-    final qrData = 'KAFEL-CHEK-#${sale.id}-${sale.total.round()}UZS';
+    final qrData = '${Brand.receiptQrPrefix}-CHEK-#${sale.id}-${sale.total.round()}UZS';
     final qrSvgTag = generateQrSvg(qrData, size: is58mm ? 95 : 120);
 
     final itemsHtml = StringBuffer();
@@ -448,6 +465,24 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
           <td style="text-align: right; padding: 2px 0; color: #000000; font-weight: 800;">$total</td>
         </tr>
       ''');
+    }
+
+    String usdHtml = '';
+    if (Brand.receiptShowsUsd &&
+        sale.currencyRate != null &&
+        sale.currencyRate! > 0) {
+      final totalUsd = _cleanAscii(moneyUsd(sale.total / sale.currencyRate!));
+      final rate = _cleanAscii(money(sale.currencyRate!));
+      usdHtml = '''
+        <div style="display: flex; justify-content: space-between; font-size: ${is58mm ? '11px' : '12px'}; color: #000000; font-weight: bold;">
+          <span>USD (\$):</span>
+          <span>$totalUsd</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: ${is58mm ? '10px' : '11px'}; color: #000000; font-weight: bold;">
+          <span>Kurs (\$1 =):</span>
+          <span>$rate</span>
+        </div>
+      ''';
     }
 
     String debtHtml = '';
@@ -529,7 +564,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
 </head>
 <body>
   <div style="text-align: center; margin: 0 auto 6px auto;">
-    <img src="data:image/png;base64,${BrandReceiptLogo.base64PngWhite}" style="width: ${is58mm ? '88px' : '112px'}; height: auto; display: block; margin: 0 auto;" alt="${BrandReceiptLogo.alt}" />
+    <img src="data:image/png;base64,${BrandReceiptLogo.base64PngWhite}" style="width: ${is58mm ? Brand.receiptLogoHtml58 : Brand.receiptLogoHtml80}px; height: auto; display: block; margin: 0 auto;" alt="${BrandReceiptLogo.alt}" />
   </div>
   <div class="text-center bold" style="font-size: $titleSize;">$companyName</div>
   <div class="text-center bold" style="font-size: ${is58mm ? '8.5px' : '9.5px'};">$businessType</div>
@@ -579,6 +614,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
     <span>${_cleanAscii(money(sale.total))}</span>
   </div>
 
+  $usdHtml
 
   <div class="flex-row bold">
     <span>To'landi:</span>
@@ -712,7 +748,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                 pw.Center(
                   child: pw.Image(
                     pw.MemoryImage(BrandReceiptLogo.bytesWhite),
-                    width: is58mm ? 58 : 76,
+                    width: is58mm ? Brand.receiptLogoPdf58 : Brand.receiptLogoPdf80,
                     fit: pw.BoxFit.contain,
                   ),
                 ),
@@ -915,6 +951,31 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                   ],
                 ),
 
+                // 9. USD ekvivalenti va valyuta kursi (faqat dollar ishlatadigan brendda)
+                if (Brand.receiptShowsUsd &&
+                    sale.currencyRate != null &&
+                    sale.currencyRate! > 0) ...[
+                  pw.SizedBox(height: 1),
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [
+                      pw.Text('USD (\$):',
+                          style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 7.5 : 8.8)),
+                      pw.Text(_cleanAscii(moneyUsd(sale.total / sale.currencyRate!)),
+                          style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 7.5 : 8.8)),
+                    ],
+                  ),
+                  pw.SizedBox(height: 1),
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [
+                      pw.Text('Kurs (\$1 =):',
+                          style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 6.5 : 7.8)),
+                      pw.Text(_cleanAscii(money(sale.currencyRate!)),
+                          style: pw.TextStyle(font: fontBold, fontSize: is58mm ? 6.5 : 7.8)),
+                    ],
+                  ),
+                ],
                 pw.SizedBox(height: 2),
 
                 // 10. To'langan summa va qarz
@@ -1027,7 +1088,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                 // 12. QR-kod
                 pw.Center(
                   child: pw.BarcodeWidget(
-                    data: 'KAFEL-CHEK-#${sale.id}-${sale.total.round()}UZS',
+                    data: '${Brand.receiptQrPrefix}-CHEK-#${sale.id}-${sale.total.round()}UZS',
                     barcode: pw.Barcode.qrCode(),
                     color: PdfColors.black,
                     width: is58mm ? 42 : 54,
@@ -1116,10 +1177,13 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
         if (targetPrinter == null && savedName != null && savedName.isNotEmpty) {
           targetPrinter = printers.where((p) => p.name.trim().toLowerCase() == savedName.trim().toLowerCase()).firstOrNull;
         }
-        // 3. Tizimda POS-80 deb nomlangan termal printerni avtomatik aniqlash:
+        // 3. Tizimdagi termal printerni avtomatik aniqlash (Xprinter / XP-80 / POS-80):
         targetPrinter ??= printers.where((p) {
           final n = p.name.toLowerCase();
-          return n.contains('pos-80') ||
+          return n.contains('xprinter') ||
+              n.contains('xp-80') ||
+              n.contains('xp80') ||
+              n.contains('pos-80') ||
               n.contains('pos80') ||
               n.contains('thermal');
         }).firstOrNull;
@@ -1139,7 +1203,10 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
         if (targetPrinter == null) return;
       }
 
-      if (targetPrinter != null && !forcePdf && RawPosPrinter.isSupported) {
+      if (targetPrinter != null &&
+          !forcePdf &&
+          Brand.rawPosReceipt &&
+          RawPosPrinter.isSupported) {
         // Windows: chek printer drayverisiz, to'g'ridan-to'g'ri ESC/POS buyruqlari
         // bilan yuboriladi (drayver yozuvlarni buzmasligi va ish qotib qolmasligi uchun).
         await _printRawPos(sale, targetPrinter.name, is58mm);
@@ -1208,8 +1275,10 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
     }
   }
 
-  /// Namuna Tosh Jilo ilovasining Xprinter printerlari bu ilovada ishlatilmaydi.
-  static List<Printer> _withoutXprinter(List<Printer> list) => list.where((p) {
+  /// RAW chek chiqaradigan brendda (Kafel) shu kompyuterdagi boshqa do'konning
+  /// Xprinter printerlari ro'yxatga chiqmaydi; qolgan brendlarda hammasi ko'rinadi.
+  static List<Printer> _withoutXprinter(List<Printer> list) =>
+      !Brand.rawPosReceipt ? list : list.where((p) {
         final n = p.name.toLowerCase();
         return !n.contains('xprinter') && !n.contains('xp-80') && !n.contains('xp80');
       }).toList();
@@ -1984,7 +2053,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                                 height: 85,
                                 child: QrImageView(
                                   data:
-                                      'KAFEL-CHEK-#${sale.id}-${sale.total.round()}UZS',
+                                      '${Brand.receiptQrPrefix}-CHEK-#${sale.id}-${sale.total.round()}UZS',
                                   version: QrVersions.auto,
                                   size: 85.0,
                                   eyeStyle: const QrEyeStyle(

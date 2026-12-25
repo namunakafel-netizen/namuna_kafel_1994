@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 
+import '../core/brand.dart';
 import '../core/config.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
@@ -39,96 +40,121 @@ import 'purchases_screen.dart';
 import 'sales_history_screen.dart';
 import 'stock_screen.dart';
 import 'stone_services_dialog.dart';
+import 'studio/studio_shell.dart';
 import 'users_screen.dart';
 import '../data/api_client.dart';
 import '../data/role_permissions_store.dart';
 import 'master_permissions_screen.dart';
-import '../core/brand.dart';
 
 class _Dest {
-  final String key;
   final String label;
   final IconData icon;
   final Widget Function() build;
   final bool isGeneral;
   final String actionLabel;
-  const _Dest(this.key, this.label, this.icon, this.build,
+  const _Dest(this.label, this.icon, this.build,
       {this.isGeneral = false, this.actionLabel = 'Qo‘shish'});
 }
 
+/// Namuna AI bo'lim kalitlari -> menyudagi nomlar
+const _aiSections = {
+  'dashboard': 'Asosiy oyna',
+  'pos': 'Savdo (POS)',
+  'orders': 'Buyurtmalar',
+  'deliveries': 'Yetkazib berish',
+  'sales': 'Savdolar',
+  'customers': 'Mijozlar',
+  'debts': 'Nasiyalar',
+  'purchases': 'Xaridlar',
+  'finance': 'Moliya',
+  'products': 'Mahsulotlar',
+  'studio': 'AI REKLAMA STUDIO',
+  'stock': 'Ombor',
+  'production': 'Ishlab chiqarish',
+  'users': 'Xodimlar',
+};
+
 List<_Dest> _destinationsFor(Role role,
-    {void Function(String section)? onNavigate, AppUser? currentUser}) {
+    {void Function(int index)? onNavigate, AppUser? currentUser}) {
   final isHead = role == Role.boshliq;
-  final dash = _Dest('dashboard', 'Asosiy oyna', Icons.grid_view_rounded,
-      () => DashboardScreen(onNavigate: onNavigate),
+  final List<_Dest> list = [];
+  final dash = _Dest('Asosiy oyna', Icons.grid_view_rounded,
+      () => DashboardScreen(
+            onNavigate: onNavigate,
+            // Bo'limga nomi bo'yicha o'tish: menyu tartibi rolga qarab o'zgaradi
+            onNavigateLabel: (label) {
+              final i = list.indexWhere((d) => d.label == label);
+              if (i >= 0) onNavigate?.call(i);
+            },
+          ),
       actionLabel: '');
-  const pos = _Dest(
-      'pos', 'Savdo (POS)', Icons.point_of_sale_rounded, PosScreen.new,
+  const pos = _Dest('Savdo (POS)', Icons.point_of_sale_rounded, PosScreen.new,
       actionLabel: '');
   final orders = _Dest(
-    'orders',
     'Buyurtmalar',
     Icons.assignment_rounded,
-    () => OrdersScreen(onNewOrder: () => onNavigate?.call('pos')),
+    () => OrdersScreen(onNewOrder: () {
+      final posIdx = list.indexWhere((d) => d.label == pos.label);
+      if (posIdx >= 0) onNavigate?.call(posIdx);
+    }),
     actionLabel: '',
   );
   final deliveries = _Dest(
-    'deliveries',
     role == Role.haydovchi ? 'Mening Yetkazmalarim' : 'Yetkazib berish',
     Icons.local_shipping_rounded,
     () => DeliveriesScreen(currentUser: currentUser),
     actionLabel: '',
   );
   const salesHistory = _Dest(
-    'sales',
     'Savdolar',
     Icons.receipt_long_rounded,
     SalesHistoryScreen.new,
     actionLabel: '',
   );
   final customers = _Dest(
-    'customers',
     'Mijozlar',
     Icons.people_alt_rounded,
     CustomersScreen.new,
     actionLabel: '',
   );
   const debts = _Dest(
-      'debts', 'Nasiyalar', Icons.pending_actions_rounded, DebtsScreen.new,
+      'Nasiyalar', Icons.pending_actions_rounded, DebtsScreen.new,
       actionLabel: 'Qarz undirish');
   final purchases = _Dest(
-    'purchases',
     'Xaridlar',
     Icons.shopping_bag_rounded,
     PurchasesScreen.new,
     actionLabel: '',
   );
   final finance = _Dest(
-    'finance',
     'Moliya',
     Icons.account_balance_wallet_rounded,
     FinanceScreen.new,
     actionLabel: '',
   );
   final products = _Dest(
-      'products', 'Mahsulotlar', Icons.inventory_2_rounded, ProductsScreen.new,
+      'Mahsulotlar', Icons.inventory_2_rounded, ProductsScreen.new,
       actionLabel: '');
-  final stock = _Dest('stock', 'Ombor', Icons.warehouse_rounded,
+  const aiStudio = _Dest(
+    'AI REKLAMA STUDIO',
+    Icons.auto_awesome_rounded,
+    AiReklamaStudioScreen.new,
+    isGeneral: true, // menyuning pastki «GENERAL» qismida
+    actionLabel: '',
+  );
+  final stock = _Dest('Ombor', Icons.warehouse_rounded,
       () => StockScreen(currentUser: currentUser),
       actionLabel: '');
   final isManager = role == Role.admin || role == Role.ishBoshqaruvchi;
   final prod = _Dest(
-    'production',
     'Ishlab chiqarish',
     Icons.precision_manufacturing_rounded,
     ProductionScreen.new,
     actionLabel: '',
   );
-  final staff = _Dest(
-      'users', 'Xodimlar', Icons.badge_rounded, UsersScreen.new,
+  final staff = _Dest('Xodimlar', Icons.badge_rounded, UsersScreen.new,
       isGeneral: true, actionLabel: '');
   final cams = _Dest(
-      'cameras',
       'Kameralar',
       Icons.videocam_rounded,
       () => const NotImplementedView(
@@ -139,7 +165,6 @@ List<_Dest> _destinationsFor(Role role,
 
   if (role == Role.master) {
     const masterPanel = _Dest(
-      'master',
       'Ruxsatlar Matritsasi',
       Icons.admin_panel_settings_rounded,
       MasterPermissionsScreen.new,
@@ -150,27 +175,7 @@ List<_Dest> _destinationsFor(Role role,
 
   bool can(String key) => RolePermissionsStore.instance.can(role, key);
 
-  final List<_Dest> list = [];
   if (can('dashboard')) list.add(dash);
-  // Namuna AI faqat adminga: ruxsatlar jadvalidan ham yoqib bo'lmaydi
-  if (role == Role.admin && currentUser != null) {
-    list.add(_Dest(
-      'ai',
-      'Namuna AI',
-      Icons.psychology_alt_rounded,
-      () => NamunaAiScreen(
-        userId: currentUser.id,
-        onOpen: (section) {
-          if (onNavigate == null || !list.any((d) => d.key == section)) {
-            return false;
-          }
-          onNavigate(section);
-          return true;
-        },
-      ),
-      actionLabel: '',
-    ));
-  }
   if (can('pos')) list.add(pos);
   if (can('orders')) list.add(orders);
   if (can('deliveries')) list.add(deliveries);
@@ -183,6 +188,26 @@ List<_Dest> _destinationsFor(Role role,
   if (can('stock')) list.add(stock);
   if (can('production')) list.add(prod);
   if (can('users')) list.add(staff);
+  // Namuna AI va Reklama Studio menyuning pastki «GENERAL» qismida (asosiy ishga xalaqit bermasin).
+  // Namuna AI faqat adminga: ruxsatlar jadvalidan ham yoqib bo'lmaydi
+  if (role == Role.admin && currentUser != null) {
+    list.add(_Dest(
+      'Namuna AI',
+      Icons.psychology_alt_rounded,
+      () => NamunaAiScreen(
+        userId: currentUser.id,
+        onOpen: (section) {
+          final i = list.indexWhere((d) => d.label == _aiSections[section]);
+          if (i < 0 || onNavigate == null) return false;
+          onNavigate(i);
+          return true;
+        },
+      ),
+      isGeneral: true,
+      actionLabel: '',
+    ));
+  }
+  if (Brand.studioEnabled && can('studio')) list.add(aiStudio);
 
   if (list.isEmpty) {
     list.add(role == Role.ishchi ? prod : pos);
@@ -415,34 +440,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  void _navigateToSection(String section) {
-    final dests = _destinationsFor(widget.user.role, currentUser: widget.user);
-    final candidates = switch (section) {
-      'sales' => const ['sales', 'finance', 'pos'],
-      'finance' => const ['finance', 'sales'],
-      'debts' => const ['debts', 'customers', 'sales'],
-      'products' => const ['products', 'stock'],
-      'stock' => const ['stock', 'products'],
-      'production' => const ['production', 'stock'],
-      'pos' => const ['pos'],
-      'orders' => const ['orders', 'sales'],
-      _ => [section],
-    };
-    for (final key in candidates) {
-      final idx = dests.indexWhere((d) => d.key == key);
-      if (idx >= 0) {
-        setState(() {
-          _index = idx;
-        });
-        _saveWorkState();
-        return;
-      }
-    }
-  }
-
   void _onAction(String label) async {
-    final dests = _destinationsFor(widget.user.role,
-        onNavigate: _navigateToSection, currentUser: widget.user);
+    final dests = _destinationsFor(widget.user.role, onNavigate: (i) {
+      setState(() {
+        _index = i;
+      });
+      _saveWorkState();
+    }, currentUser: widget.user);
     final cur = dests[_index];
     final repos = context.read<AppRepositories>();
 
@@ -873,9 +877,16 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                         } else if (n.kind == 'production') {
                           color = const Color(0xFF245580);
                           icon = Icons.precision_manufacturing_rounded;
+                        } else if (n.kind == 'price_up') {
+                          color = const Color(0xFF10B981);
+                          icon = Icons.trending_up_rounded;
                         } else if (n.kind == 'sale') {
                           color = const Color(0xFF10B981);
                           icon = Icons.shopping_bag_outlined;
+                        } else if (n.kind == 'ai_alert') {
+                          // Namuna AI ogohlantirishi (faqat rahbariyatga keladi)
+                          color = const Color(0xFF7C3AED);
+                          icon = Icons.auto_awesome_rounded;
                         }
 
                         return InkWell(
@@ -994,8 +1005,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (_isSearchOpen) return;
     _isSearchOpen = true;
 
-    final dests = _destinationsFor(widget.user.role,
-        onNavigate: _navigateToSection, currentUser: widget.user);
+    final dests = _destinationsFor(widget.user.role, onNavigate: (i) {
+      setState(() {
+        _index = i;
+      });
+      _saveWorkState();
+    }, currentUser: widget.user);
 
     showDialog(
       context: context,
@@ -1004,11 +1019,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         dests: dests,
         userRole: widget.user.role,
         onNavigate: (destLabel, {String? filterQuery}) {
-          var idx = dests.indexWhere(
+          final idx = dests.indexWhere(
               (d) => d.label.toLowerCase().startsWith(destLabel.toLowerCase()));
-          if (idx < 0 && destLabel.toLowerCase() == 'savdolar') {
-            idx = dests.indexWhere((d) => d.key == 'pos');
-          }
           if (idx >= 0) {
             setState(() {
               _index = idx;
@@ -1063,8 +1075,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       });
     }
 
-    final dests = _destinationsFor(widget.user.role,
-        onNavigate: _navigateToSection, currentUser: widget.user);
+    final dests = _destinationsFor(widget.user.role, onNavigate: (i) {
+      setState(() {
+        _index = i;
+      });
+      _saveWorkState();
+    }, currentUser: widget.user);
     if (_index >= dests.length) _index = 0;
 
     final width = MediaQuery.sizeOf(context).width;
@@ -1076,6 +1092,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
     void logout() => context.read<AuthController>().logout();
     final unreadCount = _notifications.where((n) => !n.isRead).length;
+
+    if (widget.user.role == Role.studio) {
+      return Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        body: const SafeArea(child: AiReklamaStudioScreen()),
+      );
+    }
 
     if (isDesktop) {
       return Scaffold(
@@ -1197,7 +1220,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             const Center(child: CurrencyBadge(isCompact: true)),
             const SizedBox(width: 4),
           ],
-          if (isPos || isProduction) ...[
+          if (isPos) ...[
             IconButton(
               tooltip: 'Xizmatlar (kesish, faska, silliqlash, chizish)',
               icon: const Icon(Icons.design_services_rounded, size: 22),
@@ -1476,7 +1499,7 @@ class _VaultHeader extends StatelessWidget {
             ),
           ],
 
-          if (isPos || isProduction) ...[
+          if (isPos) ...[
             const SizedBox(width: 16),
             FilledButton.icon(
               onPressed: () => StoneServicesDialog.show(context, user: user),
@@ -1705,8 +1728,8 @@ class _VaultSidebar extends StatelessWidget {
                         onTap: () => onSelect(i),
                       ),
                     _VaultNavItem(
-                      dest: const _Dest('settings', 'Sozlamalar',
-                          Icons.settings_rounded, SizedBox.shrink,
+                      dest: const _Dest(
+                          'Sozlamalar', Icons.settings_rounded, SizedBox.shrink,
                           isGeneral: true),
                       selected: false,
                       onTap: onOpenSettings,
@@ -2083,7 +2106,7 @@ class _GlobalSearchDialogState extends State<_GlobalSearchDialog> {
           icon: Icons.point_of_sale_rounded,
           iconColor: const Color(0xFF059669),
           iconBg: const Color(0xFFECFDF5),
-          destLabel: 'Savdolar',
+          destLabel: 'Savdo (POS)',
           filterQuery: s.customerName,
         ));
       }
@@ -2729,7 +2752,7 @@ class _SettingsBottomSheet extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'Namuna Kafel ko‘rinishi va parametrlari',
+                      'NTM ERP ko‘rinishi va parametrlari',
                       style:
                           TextStyle(fontSize: 11.5, color: context.mutedColor),
                     ),

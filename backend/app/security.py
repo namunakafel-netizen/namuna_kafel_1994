@@ -52,25 +52,33 @@ def create_token(
     *,
     token_version: int = 1,
     token_type: str = "access",
+    extra: dict | None = None,
 ) -> str:
     header = _b64e(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = _b64e(
-        json.dumps(
-            {
-                "sub": subject,
-                "exp": int(time.time()) + minutes * 60,
-                "ver": int(token_version),
-                "typ": token_type,
-                "jti": os.urandom(8).hex(),
-            }
-        ).encode()
-    )
+    claims = {
+        "sub": subject,
+        "exp": int(time.time()) + minutes * 60,
+        "ver": int(token_version),
+        "typ": token_type,
+        "jti": os.urandom(8).hex(),
+    }
+    if extra:
+        claims.update(extra)
+    payload = _b64e(json.dumps(claims).encode())
     sig = hmac.new(secret.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest()
     return f"{header}.{payload}.{_b64e(sig)}"
 
 
-def create_refresh_token(subject: str, secret: str, minutes: int, *, token_version: int = 1) -> str:
-    return create_token(subject, secret, minutes, token_version=token_version, token_type="refresh")
+def password_stamp(password_hash: str, secret: str) -> str:
+    """Parol xeshining qisqa izi: parol qanday yo'l bilan almashsa ham eski refresh tokenlar yaroqsiz."""
+    return _b64e(hmac.new(secret.encode(), (password_hash or "").encode(), hashlib.sha256).digest()[:12])
+
+
+def create_refresh_token(
+    subject: str, secret: str, minutes: int, *, token_version: int = 1, stamp: str | None = None
+) -> str:
+    return create_token(subject, secret, minutes, token_version=token_version, token_type="refresh",
+                        extra={"pw": stamp} if stamp else None)
 
 
 def decode_token_claims(token: str, secret: str) -> dict | None:

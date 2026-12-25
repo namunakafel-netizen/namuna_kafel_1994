@@ -166,7 +166,7 @@ class Sale(Base):
     total: Mapped[Decimal] = mapped_column(MONEY)  # savdo summasi
     total_cost: Mapped[Decimal] = mapped_column(MONEY)  # tannarx (sotilgan paytdagi)
     paid: Mapped[Decimal] = mapped_column(MONEY, default=0)  # to'lovlar yig'indisi (kesh)
-    currency_rate: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True, default=1)  # AQSH dollari kursi (1 USD necha so'm)
+    currency_rate: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)  # AQSH dollari kursi (1 USD necha so'm)
     paid_uzs: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True, default=0)  # So'mda to'langan qism
     paid_usd: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True, default=0)  # Dollarda to'langan qism
     status: Mapped[str] = mapped_column(String(20), default="completed")  # completed | order | cancelled
@@ -233,6 +233,21 @@ class Expense(Base):
     creator: Mapped["User"] = relationship(foreign_keys=[created_by], lazy="select")
 
 
+class ProductPriceLog(Base):
+    """Mahsulot narxi / tannarxi o'zgarishlari tarixi (kim, qachon, qanchadan qanchaga)."""
+    __tablename__ = "product_price_logs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    product_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    field: Mapped[str] = mapped_column(String(32))  # price | cost_price | price_sort1 | ...
+    old_value: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    new_value: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    source: Mapped[str] = mapped_column(String(32), default="edit")  # edit | purchase | purchase_edit
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    user_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
 class ProductionTask(Base):
     __tablename__ = "production_tasks"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -254,6 +269,10 @@ class ProductionTask(Base):
 
     product: Mapped["Product"] = relationship()
     worker: Mapped["User"] = relationship(foreign_keys=[assigned_to])
+
+
+NOTIF_PRICE_UP = "price_up"  # kassada narx oshirildi: faqat rahbariyat ko'radi
+NOTIF_AI = "ai_alert"  # Namuna AI ogohlantirishi (services/ai_events.py): faqat rahbariyat ko'radi
 
 
 class Notification(Base):
@@ -315,6 +334,64 @@ class AppSetting(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
 
+# ---------- AI Reklama Studio ----------
+class StudioProductMeta(Base):
+    __tablename__ = "studio_product_meta"
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), primary_key=True)
+    material_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    short_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    front_image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    back_image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    side_image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    extra_images_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    product: Mapped["Product"] = relationship()
+
+
+class StudioFinishedProduct(Base):
+    __tablename__ = "studio_finished_products"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(160), index=True)
+    category: Mapped[str] = mapped_column(String(64), index=True)
+    material_used: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    images_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    price: Mapped[Decimal] = mapped_column(MONEY, default=0)
+    pricing_method: Mapped[str] = mapped_column(String(32), default="m2")
+    production_info: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class StudioDesign(Base):
+    __tablename__ = "studio_designs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(160), index=True)
+    room_type: Mapped[str] = mapped_column(String(64), default="Mehmonxona")
+    original_image_url: Mapped[str] = mapped_column(Text)
+    result_image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ad_poster_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    prompt_used: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ai_provider: Mapped[str] = mapped_column(String(32), default="gemini")
+    ai_status: Mapped[str] = mapped_column(String(24), default="demo")  # completed | demo | failed
+    ai_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    placements_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    estimated_total: Mapped[Decimal] = mapped_column(MONEY, default=0)
+    customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id"), nullable=True, index=True)
+    customer_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    customer_phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    order_status: Mapped[str] = mapped_column(String(24), default="new")  # new | in_review | ordered | completed
+    sale_id: Mapped[int | None] = mapped_column(ForeignKey("sales.id"), nullable=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_by_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
 class LoginThrottle(Base):
     __tablename__ = "login_throttles"
     rate_key: Mapped[str] = mapped_column(String(160), primary_key=True)
@@ -340,6 +417,18 @@ class AuditLog(Base):
 
 
 
+class DebtReminder(Base):
+    """Qarz haqida mijozga yuborilgan eslatma (SMS / nusxa). status=sent — hisoblanadi; failed — SMS ketmay
+    qoldi (balans tugagan, tarmoq xatosi), yozib qo'yiladi, lekin soniga qo'shilmaydi."""
+    __tablename__ = "debt_reminders"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id"), index=True)
+    channel: Mapped[str] = mapped_column(String(16), default="sms")  # sms | copy
+    status: Mapped[str] = mapped_column(String(16), default="sent", index=True)  # sent | failed
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
 class AiQuestionLog(Base):
     """Namuna AI'ga berilgan savollar va javoblar: AI xatolarini keyin tahlil qilish uchun."""
     __tablename__ = "ai_question_logs"
@@ -354,4 +443,187 @@ class AiQuestionLog(Base):
     understood: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     marked_wrong: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # 5-bosqich: AI boshqaruv paneli uchun
+    conversation_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    tool: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)  # vergul bilan, bir nechta bo'lsa
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    rating: Mapped[int] = mapped_column(Integer, default=0)  # 1 yaxshi, -1 noto'g'ri, 0 baholanmagan
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)  # ichki xato (javob baribir qaytadi)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class AiContext(Base):
+    """Suhbat konteksti (qisqa xotira): oxirgi savol qaysi vosita va qaysi filtrlar bilan javob olgani.
+    «Endi faqat 1-sortlarini ko'rsat» shu yozuv asosida oldingi so'rovni filtrlaydi. 30 daqiqada eskiradi."""
+    __tablename__ = "ai_contexts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    conversation_id: Mapped[str] = mapped_column(String(64), default="default")
+    state_json: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class AiUserPref(Base):
+    """Doimiy xotira: foydalanuvchining Namuna AI sozlamalari (javob shakli, ogohlantirishlar)."""
+    __tablename__ = "ai_user_prefs"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    answer_style: Mapped[str] = mapped_column(String(16), default="normal")  # short | normal | detailed
+    alerts_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class AiMemory(Base):
+    """Uzoq muddatli xotira: foydalanuvchi «eslab qol» degan eslatma va afzalliklar. Faqat egasiga ko'rinadi;
+    maxfiy ma'lumot (parol, karta, pasport) yozilmaydi (services/ai_memory.py)."""
+    __tablename__ = "ai_memories"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(16), default="note")  # note | preference
+    text: Mapped[str] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class AiLearnedPhrase(Base):
+    """Nazorat ostida o'rganish: «bu ibora = shu savol». Faqat admin tasdiqlagani (approved) ishlatiladi;
+    kod va baza tuzilmasi o'zgarmaydi, ibora faqat o'qish/hisobot/oyna ochish savoliga bog'lanadi."""
+    __tablename__ = "ai_learned_phrases"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    phrase: Mapped[str] = mapped_column(String(300), index=True)  # normalize() qilingan
+    meaning: Mapped[str] = mapped_column(String(300))  # AI tushunadigan savol
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)  # pending|approved|rejected
+    source: Mapped[str] = mapped_column(String(32), default="feedback")  # feedback | auto | manual
+    source_log_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_by_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    reviewed_by_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class AiAction(Base):
+    """Namuna AI taklif qilgan amal va uning auditi: AI faqat rejani yozadi, amal foydalanuvchi
+    tasdiqlagandan keyin oddiy server funksiyalari orqali bajariladi."""
+    __tablename__ = "ai_actions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    user_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    tool: Mapped[str] = mapped_column(String(48), index=True)
+    question: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    params_json: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)  # pending | executed | failed | cancelled | expired
+    result_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    executed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class AiAutomationTask(Base):
+    """Avtomatlashtirilgan AI vazifalar: bir martalik, kunlik, haftalik, oylik va shart asosida."""
+    __tablename__ = "ai_automation_tasks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    user_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    title: Mapped[str] = mapped_column(String(160))
+    command: Mapped[str] = mapped_column(Text)
+    schedule_type: Mapped[str] = mapped_column(String(24), default="daily", index=True)  # once | daily | weekly | monthly | conditional
+    condition_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    autonomy_level: Mapped[int] = mapped_column(Integer, default=2)  # 1=READ_ONLY | 2=CONFIRMATION | 3=LIMITED_AUTONOMY
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    last_status: Mapped[str] = mapped_column(String(24), default="idle", index=True)  # idle | ok | error | pending_confirm | skipped
+    last_result: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    run_count: Mapped[int] = mapped_column(Integer, default=0)
+    idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class AiAuditLog(Base):
+    """AI bajargan barcha muhim amallar va avtomatik vazifalar auditi."""
+    __tablename__ = "ai_audit_logs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    user_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    command: Mapped[str] = mapped_column(Text)
+    function_name: Mapped[str] = mapped_column(String(64), index=True)
+    autonomy_level: Mapped[int] = mapped_column(Integer, default=1)
+    changed_data_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default="ok", index=True)  # ok | error | pending_confirm | recovered | blocked
+    result_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    approved_by_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    approved_by_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    task_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class AiTokenUsage(Base):
+    """AI model provayderi, token sarfi va javob tezligi statistikasi."""
+    __tablename__ = "ai_token_usage"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    provider: Mapped[str] = mapped_column(String(32), default="local_hybrid", index=True)
+    model_name: Mapped[str] = mapped_column(String(64), default="namuna-local-v5")
+    endpoint: Mapped[str] = mapped_column(String(48), default="/ai/ask")
+    prompt_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    completion_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    total_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    estimated_cost_usd: Mapped[Decimal] = mapped_column(MONEY, default=0)
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class AiSelfEvaluation(Base):
+    """AI o'z javobini baholash (Self-Evaluation) va yaxshilash takliflari."""
+    __tablename__ = "ai_self_evaluations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    log_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    audit_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    command: Mapped[str] = mapped_column(Text)
+    function_name: Mapped[str] = mapped_column(String(64))
+    understood_ok: Mapped[bool] = mapped_column(Boolean, default=True)
+    correct_function: Mapped[bool] = mapped_column(Boolean, default=True)
+    result_accurate: Mapped[bool] = mapped_column(Boolean, default=True)
+    error_occurred: Mapped[bool] = mapped_column(Boolean, default=False)
+    user_confirmed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    score_pct: Mapped[int] = mapped_column(Integer, default=100)
+    suggestion: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class AiWorkflow(Base):
+    """Phase 6 Workflow Builder: Trigger -> Condition -> Action -> Result."""
+    __tablename__ = "ai_workflows"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    trigger_type: Mapped[str] = mapped_column(String(32), index=True)  # low_stock | overdue_debt | sales_drop | manual | daily
+    condition_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    action_type: Mapped[str] = mapped_column(String(32))  # notify | advisor_brief | prepare_message | propose_reorder
+    action_params_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    run_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_result: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class AiMessageDraft(Base):
+    """Phase 6 AI Communication: SMS / Telegram xabarlar (tasdiqdan keyin yuboriladi)."""
+    __tablename__ = "ai_message_drafts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id"), nullable=True, index=True)
+    customer_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    channel: Mapped[str] = mapped_column(String(16), default="sms")  # sms | telegram
+    recipient: Mapped[str] = mapped_column(String(64))
+    message_text: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(24), default="pending", index=True)  # pending | approved | sent | cancelled | failed
+    approved_by_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    approved_by_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

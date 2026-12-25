@@ -544,7 +544,7 @@ class _UsersScreenState extends State<UsersScreen> {
   Widget _buildTopTabs() {
     final tabs = [
       ('Xodimlar', Icons.people_alt_rounded),
-      ('Davomat (Keldi / Ketdi)', Icons.access_time_rounded),
+      ('Davomat', Icons.access_time_rounded),
       ('Oylik hisobi', Icons.account_balance_wallet_rounded),
     ];
 
@@ -875,6 +875,9 @@ class _UsersScreenState extends State<UsersScreen> {
       case Role.haydovchi:
         roleColor = const Color(0xFF0284C7);
         break;
+      case Role.studio:
+        roleColor = const Color(0xFF10B981);
+        break;
     }
 
     return Container(
@@ -1067,7 +1070,7 @@ class _UsersScreenState extends State<UsersScreen> {
   }
 
   // ---------------------------------------------------------------------------
-  // TAB 1: Davomat (Keldi / Ketdi) - Zamonaviy, qulay va tezkor UI
+  // TAB 1: Davomat - Zamonaviy, qulay va tezkor UI
   // ---------------------------------------------------------------------------
   Widget _buildAttendanceTab() {
     return FutureBuilder<List<dynamic>>(
@@ -1799,7 +1802,7 @@ class _UsersScreenState extends State<UsersScreen> {
                                   size: 13, color: AppColors.green),
                               const SizedBox(width: 5),
                               Text(
-                                '${_formatTime(att!.checkIn!)} – ${_formatTime(att.checkOut!)} (${att.workedHours.toStringAsFixed(1)} soat)',
+                                '${_formatTime(att!.checkIn!)} – ${_formatTime(att.checkOut!)} (${hoursMinutes(att.workedHours)})',
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w600,
@@ -3076,7 +3079,7 @@ class _UsersScreenState extends State<UsersScreen> {
                                     color: context.inkColor),
                               ),
                               Text(
-                                '(${r.hoursWorked.toStringAsFixed(1)}s)',
+                                '(${hoursMinutes(r.hoursWorked, short: true)})',
                                 style: TextStyle(
                                     fontSize: 11,
                                     color: context.mutedColor,
@@ -3424,7 +3427,7 @@ class _UsersScreenState extends State<UsersScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '${_getMonthNameUz(_selectedMonth.month)} ${_selectedMonth.year} davomat tabeli · ${r.daysWorked} kun / ${r.hoursWorked.toStringAsFixed(1)} soat',
+                              '${_getMonthNameUz(_selectedMonth.month)} ${_selectedMonth.year} davomat tabeli · ${r.daysWorked} kun / ${hoursMinutes(r.hoursWorked)}',
                               style: TextStyle(
                                   fontSize: 12, color: dialogCtx.mutedColor),
                             ),
@@ -3580,7 +3583,7 @@ class _UsersScreenState extends State<UsersScreen> {
                                       if (att.workedHours > 0) ...[
                                         const SizedBox(height: 2),
                                         Text(
-                                          'Ishlangan: ${att.workedHours.toStringAsFixed(1)} soat',
+                                          'Ishlangan: ${hoursMinutes(att.workedHours)}',
                                           style: TextStyle(
                                               fontSize: 10.5,
                                               color: dialogCtx.mutedColor),
@@ -4327,7 +4330,7 @@ class _AttendanceDialogState extends State<AttendanceDialog> {
     if (inDt != null && outDt != null) {
       worked = double.parse((outDt.difference(inDt).inMinutes / 60.0)
           .clamp(0.0, 24.0)
-          .toStringAsFixed(1));
+          .toStringAsFixed(3));
     }
 
     final rec = AttendanceRecord(

@@ -13,23 +13,26 @@ class CartController extends ChangeNotifier {
 
   double get total => lines.fold(0, (a, l) => a + l.lineTotal);
 
-  /// Qalamcha bilan pasaytirilgan narxlardan jami aksiya summasi.
-  double get promoDiscount => lines.fold(0, (a, l) => a + l.promoDiscount);
+  /// Qalamcha bilan arzonlashtirilgan mahsulotlardan jami chegirma.
+  double get priceDiscount => lines.fold(0, (a, l) => a + l.priceDiscount);
 
-  /// Savatda tannarxdan past narxdagi mahsulot bormi.
+  /// Savatda tannarxidan past narxdagi mahsulot bormi (sotish bloklanadi).
   bool get hasBelowCost => lines.any((l) => l.isBelowCost);
 
-  /// Bir martalik sotish narxini qo'yadi (null — asosiy narxga qaytaradi).
-  void setManualPrice(CartLine l, double? price, {bool serverBelowCost = false}) {
-    if (price == null || (price - l.basePrice).abs() < 0.005) {
-      l.unitPriceOverride = null;
-      l.manualPrice = false;
-      l.serverBelowCost = false;
-    } else {
-      l.unitPriceOverride = price;
-      l.manualPrice = true;
-      l.serverBelowCost = serverBelowCost;
-    }
+  /// Shu savdo uchun bir martalik narx; mahsulotning asl narxi o'zgarmaydi.
+  /// null yoki asl narxning o'zi berilsa, o'zgartirish bekor qilinadi.
+  void setManualPrice(CartLine l, double? price) {
+    // Server narxni 2 xonagacha yaxlitlaydi, jami farq qilmasligi uchun shu yerda ham
+    final p = price == null ? null : double.parse(price.toStringAsFixed(2));
+    final changed = p != null && (p - l.basePrice).abs() >= 0.005;
+    l.manualPrice = changed ? p : null;
+    l.unitPriceOverride = changed ? p : null;
+    notifyListeners();
+  }
+
+  /// Savdo saqlanmay qolsa, umumiy chegirma tushirgan narxlarni qaytaradi.
+  void restorePriceOverrides(Map<CartLine, double?> saved) {
+    saved.forEach((l, price) => l.unitPriceOverride = price);
     notifyListeners();
   }
 
@@ -99,7 +102,10 @@ class CartController extends ChangeNotifier {
     if (cutThickness != null) l.cutThickness = cutThickness;
     if (cutPieces != null) l.cutPieces = cutPieces;
     if (cutSpec != null) l.cutSpec = cutSpec;
-    if (unitPriceOverride != null) l.unitPriceOverride = unitPriceOverride;
+    if (unitPriceOverride != null) {
+      l.unitPriceOverride = unitPriceOverride;
+      l.manualPrice = null;
+    }
     notifyListeners();
   }
 
@@ -174,11 +180,9 @@ class CartController extends ChangeNotifier {
     String? customerPhotoUrl,
     double? serviceFee,
   }) async {
+    // Tugma o'chiq bo'lsa ham: tannarxdan past narxli savat sotilmaydi
     if (hasBelowCost) {
-      final bad = lines.firstWhere((l) => l.isBelowCost);
-      throw StateError(
-        '${bad.product.name}: sotish narxi tannarxdan past — sotuv amalga oshmaydi',
-      );
+      throw StateError('Tannarxdan past narxdagi mahsulot bor — sotuv amalga oshmaydi');
     }
     busy = true;
     notifyListeners();

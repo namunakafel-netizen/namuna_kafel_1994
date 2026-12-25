@@ -94,6 +94,10 @@ def _find_synced_sale(db: Session, offline_id: str) -> m.Sale | None:
     return db.get(m.Sale, key.sale_id) if key else None
 
 
+def _som(value: Decimal) -> str:
+    return f"{int(Decimal(value).quantize(Decimal('1'), rounding=ROUND_HALF_UP)):,}".replace(",", " ")
+
+
 def create_sale(db: Session, cashier: m.User, data: SaleIn) -> m.Sale:
     sync_key: m.SaleSyncKey | None = None
     # Takrorlanishdan himoya: qoldiq tekshiruvidan OLDIN, aks holda saqlangan savdo
@@ -106,6 +110,8 @@ def create_sale(db: Session, cashier: m.User, data: SaleIn) -> m.Sale:
 
     reserved: dict[int, Decimal] = {}
     lines: list[tuple[m.Product, Decimal, str | None, Decimal]] = []
+    # Narxi oshirilganlar: (mahsulot, miqdor, asl narx, qo'yilgan narx)
+    raised: list[tuple[m.Product, Decimal, Decimal, Decimal]] = []
     is_order = (getattr(data, "status", "completed") == "order")
 
     products = lock_products(db, (it.product_id for it in data.items))
@@ -134,22 +140,23 @@ def create_sale(db: Session, cashier: m.User, data: SaleIn) -> m.Sale:
                 )
             reserved[product.id] = reserved.get(product.id, Decimal(0)) + qty
 
-        eff_price = product.price
-        if it.price is not None and it.price > 0:
-            eff_price = q2(it.price)
-        elif it.sort == "1" and product.price_sort1:
-            eff_price = product.price_sort1
+        list_price = product.price
+        if it.sort == "1" and product.price_sort1:
+            list_price = product.price_sort1
         elif it.sort == "1.5" and product.price_sort1_5:
-            eff_price = product.price_sort1_5
+            list_price = product.price_sort1_5
         elif it.sort == "2" and product.price_sort2:
-            eff_price = product.price_sort2
+            list_price = product.price_sort2
+        eff_price = q2(it.price) if it.price is not None and it.price > 0 else list_price
 
-        if not is_service_product(product) and product.cost_price and product.cost_price > Decimal(0):
-            if eff_price < product.cost_price:
-                raise HTTPException(
-                    400,
-                    f"{product.name}: sotish narxi tannarxdan ({product.cost_price}) past bo'lishi mumkin emas",
-                )
+        # created_at faqat oflaynda sotib bo'lingan savdoda keladi: uni rad etsak, navbatda qolib ketadi
+        if (data.created_at is None and not is_service_product(product)
+                and q2(eff_price) < q2(product.cost_price or 0)):
+            raise HTTPException(400, f"{product.name}: narx tannarxdan past, sotib bo'lmaydi")
+
+        if it.manual_price is not None and q2(it.manual_price) > q2(list_price):
+            raised.append((product, qty, q2(list_price), q2(it.manual_price)))
+
 
         lines.append((product, qty, it.custom_name, eff_price))
 
@@ -257,6 +264,17 @@ def create_sale(db: Session, cashier: m.User, data: SaleIn) -> m.Sale:
         db.add(m.Payment(sale_id=sale.id, amount=paid, received_by=cashier.id, method=p_method,
                          created_at=sale.created_at))
 
+    # Kassir narxni asl narxdan oshirgan bo'lsa rahbariyatga xabar (chekda ko'rinmaydi)
+    for product, qty, old, new in raised:
+        db.add(m.Notification(
+            title="Mahsulot narxi oshirib sotildi",
+            message=(f"{cashier.full_name or cashier.username} «{product.name}» narxini "
+                     f"{_som(old)} dan {_som(new)} so‘mga oshirdi: {qty.normalize():f} {product.unit}, "
+                     f"jami +{_som((new - old) * qty)} so‘m "
+                     f"({'Buyurtma' if is_order else 'Chek'} #{sale.id})."),
+            kind=m.NOTIF_PRICE_UP,
+        ))
+
     # Avtomatik bildirishnoma yaratish
     if is_order:
         c_name = data.customer_name or "Mijoz"
@@ -287,6 +305,10 @@ def create_sale(db: Session, cashier: m.User, data: SaleIn) -> m.Sale:
                 ))
         if warnings:
             db.execute(insert(m.Notification), warnings)
+
+    # Namuna AI: yangi nasiya va qoldiq chegaradan tushgani haqida rahbariyatga xabar (faqat bildirishnoma)
+    from .ai_events import after_sale
+    after_sale(db, sale, lines, is_order)
 
     db.commit()
     db.refresh(sale)

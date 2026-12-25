@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text, inspect
 
 from ..config import settings
+from .. import brand
 from ..database import get_db, engine
 from ..deps import _bearer, get_client_ip, log_audit, require_roles
 from .. import roles
@@ -39,6 +40,12 @@ BACKUP_TABLES = [
     "delivery_items",
     "attendance",
     "notifications",
+    # Narxlar tarixi, nasiya eslatmalari va AI Reklama Studio (ota jadvallardan keyin)
+    "product_price_logs",
+    "debt_reminders",
+    "studio_product_meta",
+    "studio_finished_products",
+    "studio_designs",
 ]
 
 
@@ -147,7 +154,7 @@ def export_sql_backup(
 
         out = io.StringIO()
         out.write(f"-- ========================================================\n")
-        out.write(f"-- NAMUNA KAFEL ERP TO'LIQ ZAXIRA NUSXASI\n")
+        out.write(f"-- {brand.BACKUP_HEADER}\n")
         out.write(f"-- Yaratilgan vaqt: {now_str}\n")
         out.write(f"-- Dialekt: {dialect.upper()}\n")
         out.write(f"-- Tizim versiyasi: 0.1.0\n")

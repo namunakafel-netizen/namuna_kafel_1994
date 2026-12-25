@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'app_data_root.dart';
 import '../core/brand.dart';
 import '../core/local_crypto.dart';
 import '../domain/models.dart';
@@ -60,14 +61,12 @@ class SavedWorkState {
 }
 
 class WorkStateStore {
-  static const String _prefPrefix = 'kafel_work_state_user_';
+  static const String _prefPrefix = Brand.workStatePrefix;
 
   static File? _getDesktopFile(int userId) {
     if (kIsWeb) return null;
     try {
-      final appData = Platform.environment['APPDATA'] ??
-          Platform.environment['HOME'] ??
-          Directory.systemTemp.path;
+      final appData = appDataRoot();
       final dir = Directory('$appData/${Brand.storageFolder}/work_state');
       if (!dir.existsSync()) {
         dir.createSync(recursive: true);

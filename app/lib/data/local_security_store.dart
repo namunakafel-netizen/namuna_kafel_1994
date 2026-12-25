@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'app_data_root.dart';
 import '../core/brand.dart';
 import '../core/local_crypto.dart';
 import 'local_storage_service.dart';
@@ -9,14 +10,12 @@ import 'local_storage_service.dart';
 /// Xodimlar ilova qulfi (PIN-kod) ma'lumotlarini lokal xotirada saqlash.
 /// Android, Windows va Vebda doimiy va ishonchli saqlanadi.
 class LocalSecurityStore {
-  static const String _prefKey = 'namuna_kafel_security_v1';
+  static const String _prefKey = Brand.securityPrefKey;
 
   static File? _getDesktopFile() {
     if (kIsWeb) return null;
     try {
-      final appData = Platform.environment['APPDATA'] ??
-          Platform.environment['HOME'] ??
-          Directory.systemTemp.path;
+      final appData = appDataRoot();
       final dir = Directory('$appData/${Brand.storageFolder}');
       if (!dir.existsSync()) {
         dir.createSync(recursive: true);

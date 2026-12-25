@@ -12,7 +12,7 @@ import 'dpapi_bridge_stub.dart' if (dart.library.ffi) 'dpapi_bridge_io.dart';
 class LocalCrypto {
   static const int _pinRounds = 5000;
   static const String _encPrefix = 'enc\$v1\$';
-  static const String _masterPrefKey = 'kafel_device_mk_v1';
+  static const String _masterPrefKey = Brand.deviceKeyPref;
   static Uint8List? _cachedMasterKey;
 
   static void resetMasterKeyForTest() {

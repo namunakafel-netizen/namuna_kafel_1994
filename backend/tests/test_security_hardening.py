@@ -286,7 +286,7 @@ class SecurityHardeningTest(unittest.TestCase):
         # 5. Zaxira HMAC imzo tekshiruvi
         dump = self.c.get("/backup/sql", headers=self.admin_h).text
         self.assertIn("-- HMAC-SHA256:", dump)
-        tampered = dump.replace("NAMUNA KAFEL ERP", "BUZILGAN NOM")
+        tampered = dump.replace("TO'LIQ ZAXIRA NUSXASI", "BUZILGAN NOM")
         self.assertEqual(
             self.c.post("/backup/restore", headers=self.admin_h, files={"file": ("t.sql", tampered.encode())}).status_code,
             400,

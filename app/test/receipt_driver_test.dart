@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdf/pdf.dart';
+import 'package:namuna_kafel_erp/core/config.dart';
 import 'package:namuna_kafel_erp/data/local_printer_store.dart';
 import 'package:namuna_kafel_erp/domain/models.dart';
 import 'package:namuna_kafel_erp/ui/receipt_dialog.dart';
@@ -126,12 +127,12 @@ void main() {
       expect('Chiqarish sanasi'.allMatches(plain).length, 1);
       expect('Olib ketish'.allMatches(plain).length, 0);
       expect(plain, contains('Qora Kafel 60x60'));
-      expect(plain, contains('NAMUNA KAFEL'));
+      expect(plain, contains(CompanyInfo.name.toUpperCase().replaceAll('—', '-')));
 
       final html = ReceiptDialogTestHelper.buildHtml(orderSale);
       expect('Chiqarish sanasi'.allMatches(html).length, 1);
       expect('Olib ketish'.allMatches(html).length, 0);
-      expect(html, contains('NAMUNA KAFEL'));
+      expect(html, contains(CompanyInfo.name.replaceAll('—', '-')));
       expect(html, contains('Ali &amp; Vali'));
       expect(html, contains('Qora Kafel 60x60 &lt;1-sort&gt;'));
     });

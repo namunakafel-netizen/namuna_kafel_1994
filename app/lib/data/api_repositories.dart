@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../core/brand.dart';
 
 import '../domain/models.dart';
 import 'api_client.dart';
@@ -14,33 +15,32 @@ class ApiAuthRepository implements AuthRepository {
   }
   final ApiClient _api;
 
-  @override
-  set onUnauthorized(void Function(String? message)? cb) {
-    _api.onUnauthorized = cb;
-  }
-
+  /// Eskirgan access tokenni 30 kunlik kalit bilan login so'ramasdan yangilaydi.
   Future<bool> _refreshSession() async {
-    final session = LocalSessionStore.loadSession();
-    final refToken = _api.refreshToken ?? session?.refreshToken;
+    final refToken =
+        _api.refreshToken ?? LocalSessionStore.loadSession()?.refreshToken;
     if (refToken == null || refToken.isEmpty) return false;
     try {
-      final j = await _api.post('/auth/refresh', body: {'refresh_token': refToken});
+      final j = await _api
+          .post('/auth/refresh', body: {'refresh_token': refToken}) as Map;
       final access = j['access_token'] as String?;
-      final newRefresh = j['refresh_token'] as String?;
       final userJson = j['user'] as Map<String, dynamic>?;
       if (access == null || access.isEmpty || userJson == null) return false;
-      final user = AppUser.fromJson(userJson);
       _api.token = access;
-      _api.refreshToken = newRefresh ?? refToken;
+      _api.refreshToken = (j['refresh_token'] as String?) ?? refToken;
       LocalSessionStore.saveSession(
-        token: access,
-        refreshToken: _api.refreshToken,
-        user: user,
-      );
+          token: access,
+          refreshToken: _api.refreshToken,
+          user: AppUser.fromJson(userJson));
       return true;
     } catch (_) {
       return false;
     }
+  }
+
+  @override
+  set onUnauthorized(void Function(String? message)? cb) {
+    _api.onUnauthorized = cb;
   }
 
   @override
@@ -56,7 +56,8 @@ class ApiAuthRepository implements AuthRepository {
     _api.token = token;
     _api.refreshToken = refreshToken;
     final user = AppUser.fromJson(j['user'] as Map<String, dynamic>);
-    LocalSessionStore.saveSession(token: token, refreshToken: refreshToken, user: user);
+    LocalSessionStore.saveSession(
+        token: token, refreshToken: _api.refreshToken, user: user);
     OfflineSyncEngine.instance.init(_api);
     OfflineSyncEngine.instance.preloadDataAsync(_api);
     return user;
@@ -71,13 +72,13 @@ class ApiAuthRepository implements AuthRepository {
     OfflineSyncEngine.instance.init(_api);
     OfflineSyncEngine.instance.preloadDataAsync(_api);
     try {
+      // Token eskirgan bo'lsa, ApiClient uni 30 kunlik kalit bilan o'zi yangilaydi
       final j = await _api.get('/auth/me');
       final user = AppUser.fromJson(j as Map<String, dynamic>);
       LocalSessionStore.saveSession(
-        token: _api.token ?? session.token,
-        refreshToken: _api.refreshToken ?? session.refreshToken,
-        user: user,
-      );
+          token: _api.token ?? session.token,
+          refreshToken: _api.refreshToken ?? session.refreshToken,
+          user: user);
       return user;
     } catch (e) {
       if (e is ApiException && (e.status == 401 || e.status == 403)) {
@@ -336,6 +337,7 @@ class ApiSalesRepository implements SalesRepository {
             'quantity': l.baseQty,
             'unit': 'base',
             'price': l.unitPrice,
+            if (l.manualPrice != null) 'manual_price': l.manualPrice,
             if (l.sort != null) 'sort': l.sort,
             if (l.color != null) 'color': l.color,
             if (l.displayName != l.product.name) 'custom_name': l.displayName,
@@ -436,6 +438,13 @@ class ApiSalesRepository implements SalesRepository {
   Future<List<SaleResult>> listDebts() async {
     final j = await _api.get('/sales/debts') as List;
     return j.map((e) => SaleResult.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  @override
+  Future<void> recordReminder(List<int> saleIds,
+      {required bool sent, String channel = 'sms'}) async {
+    await _api.post('/sales/reminders',
+        body: {'sale_ids': saleIds, 'sent': sent, 'channel': channel});
   }
 
   @override
@@ -964,7 +973,7 @@ class ApiNotificationRepository implements NotificationRepository {
     AppNotification(
       id: 5,
       title: 'Tizim ma’lumoti',
-      message: 'Namuna Kafel tizimi barcha xodimlar va modullar uchun faol holatda.',
+      message: '${Brand.companyShortName} tizimi barcha xodimlar va modullar uchun faol holatda.',
       kind: 'system',
       isRead: false,
       createdAt: DateTime.now().subtract(const Duration(days: 1)),

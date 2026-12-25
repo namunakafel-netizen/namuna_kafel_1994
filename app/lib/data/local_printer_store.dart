@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'app_data_root.dart';
 import '../core/brand.dart';
 
 /// Standart chek printeri (USB yoki Bluetooth) sozlamalarini saqlash
@@ -11,9 +12,7 @@ class LocalPrinterStore {
   static Directory? _getBaseDir() {
     if (kIsWeb) return null;
     try {
-      final appData = Platform.environment['APPDATA'] ??
-          Platform.environment['HOME'] ??
-          Directory.systemTemp.path;
+      final appData = appDataRoot();
       final dir = Directory('$appData/${Brand.storageFolder}');
       if (!dir.existsSync()) {
         try {

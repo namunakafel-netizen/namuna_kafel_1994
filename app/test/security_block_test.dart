@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:namuna_kafel_erp/core/brand.dart';
 import 'package:namuna_kafel_erp/core/local_crypto.dart';
 import 'package:namuna_kafel_erp/data/local_security_store.dart';
 import 'package:namuna_kafel_erp/data/local_session_store.dart';
@@ -47,7 +48,7 @@ void main() {
     LocalSecurityStore.removePin(uid);
     LocalSecurityStore.savePin(userId: uid, pin: '4829', enabled: true);
 
-    final raw = LocalStorageService.getString('namuna_kafel_security_v1') ?? '';
+    final raw = LocalStorageService.getString(Brand.securityPrefKey) ?? '';
     expect(raw, startsWith('enc\$v1\$'));
     expect(raw, isNot(contains('4829')));
     expect(raw, isNot(contains('pin_hash')));
@@ -70,10 +71,10 @@ void main() {
         '$uid': {'pin': '7319', 'enabled': true}
       }
     });
-    LocalStorageService.setString('namuna_kafel_security_v1', seeded);
+    LocalStorageService.setString(Brand.securityPrefKey, seeded);
 
     expect(LocalSecurityStore.verifyPin(uid, '7319'), isTrue);
-    final migrated = LocalStorageService.getString('namuna_kafel_security_v1') ?? '';
+    final migrated = LocalStorageService.getString(Brand.securityPrefKey) ?? '';
     expect(migrated, startsWith('enc\$v1\$'));
     expect(migrated, isNot(contains('7319')));
     final unsealed = LocalCrypto.unsealText(migrated) ?? '';
@@ -104,7 +105,7 @@ void main() {
 
     const user = AppUser(id: uid, username: 'test_sec', fullName: 'Test Sec', role: Role.kassir, isActive: true);
     LocalSessionStore.saveSession(token: 'SECRET_ACCESS_TOKEN_XYZ', refreshToken: 'SECRET_REFRESH_ABC', user: user);
-    final rawSess = LocalStorageService.getString('namuna_kafel_session_v1') ?? '';
+    final rawSess = LocalStorageService.getString(Brand.sessionPrefKey) ?? '';
     expect(rawSess, startsWith('enc\$v1\$'));
     expect(rawSess, isNot(contains('SECRET_ACCESS_TOKEN_XYZ')));
     expect(rawSess, isNot(contains('SECRET_REFRESH_ABC')));
@@ -114,7 +115,7 @@ void main() {
     LocalSessionStore.clearSession();
 
     OfflineCacheStore.saveProducts([{'id': 1, 'name': 'Maxfiy Kafel'}]);
-    final rawCache = LocalStorageService.getString('kafel_cache_products_cache.json') ?? '';
+    final rawCache = LocalStorageService.getString('${Brand.cachePrefix}products_cache.json') ?? '';
     expect(rawCache, startsWith('enc\$v1\$'));
     expect(rawCache, isNot(contains('Maxfiy Kafel')));
     expect(OfflineCacheStore.loadProducts().first['name'], 'Maxfiy Kafel');
