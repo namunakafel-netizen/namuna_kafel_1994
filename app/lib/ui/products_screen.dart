@@ -403,6 +403,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
                             height: 44,
                             child: TextField(
                               controller: _search,
+                              // Ramka 44 px ni to'liq egallasin (aks holda 40 px bo'lib, tugmalardan qisqa qolardi)
+                              expands: true,
+                              maxLines: null,
                               style: TextStyle(
                                   fontSize: 13,
                                   color: context.inkColor,
@@ -462,11 +465,14 @@ class _ProductsScreenState extends State<ProductsScreen> {
                           const SizedBox(width: 8),
                           Tooltip(
                             message: 'Narx o‘zgarishlari tarixi',
-                            child: OutlinedButton(
+                            // Qidiruv maydoni bilan bir xil balandlik (44 px)
+                            child: SizedBox(
+                              height: 44,
+                              child: OutlinedButton(
                               onPressed: () => PriceHistoryDialog.show(context),
                               style: OutlinedButton.styleFrom(
                                 padding: EdgeInsets.symmetric(
-                                    horizontal: isNarrow ? 10 : 14, vertical: 12),
+                                    horizontal: isNarrow ? 10 : 14, vertical: 0),
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12)),
                               ),
@@ -484,12 +490,15 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                 ],
                               ),
                             ),
+                            ),
                           ),
                         ],
                         const SizedBox(width: 8),
                         Tooltip(
                           message: 'O‘chirilgan mahsulotlar',
-                          child: OutlinedButton(
+                          child: SizedBox(
+                            height: 44,
+                            child: OutlinedButton(
                             onPressed: _openDeletedProducts,
                             style: OutlinedButton.styleFrom(
                               foregroundColor: AppColors.danger,
@@ -497,7 +506,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                   color:
                                       AppColors.danger.withValues(alpha: 0.45)),
                               padding: EdgeInsets.symmetric(
-                                  horizontal: isNarrow ? 10 : 14, vertical: 12),
+                                  horizontal: isNarrow ? 10 : 14, vertical: 0),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12)),
                             ),
@@ -515,6 +524,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                 ],
                               ],
                             ),
+                          ),
                           ),
                         ),
                         if (!isHead) ...[
@@ -543,7 +553,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
                               ),
                             )
                           else
-                            FilledButton.icon(
+                            SizedBox(
+                              height: 44,
+                              child: FilledButton.icon(
                               onPressed: () => _edit(),
                               style: FilledButton.styleFrom(
                                 backgroundColor: context.isDark
@@ -553,7 +565,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                     ? AppColors.ink
                                     : Colors.white,
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 16, vertical: 12),
+                                    horizontal: 16, vertical: 0),
                               ),
                               icon: Icon(Icons.add,
                                   size: 18,
@@ -563,6 +575,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                               label: const Text('Qo‘shish',
                                   style:
                                       TextStyle(fontWeight: FontWeight.w700)),
+                            ),
                             ),
                         ],
                       ],
@@ -991,56 +1004,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                                   fontSize: 15),
                                             ),
                                           ),
-                                          if (p.effectiveCategory
-                                              .isNotEmpty) ...[
-                                            const SizedBox(width: 6),
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                      horizontal: 7,
-                                                      vertical: 2),
-                                              decoration: BoxDecoration(
-                                                color: (context.isDark
-                                                        ? AppColors.neonLime
-                                                        : const Color(
-                                                            0xFF0D9488))
-                                                    .withOpacity(0.14),
-                                                borderRadius:
-                                                    BorderRadius.circular(8),
-                                              ),
-                                              child: Text(
-                                                p.effectiveCategory,
-                                                style: TextStyle(
-                                                  fontSize: 10,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: context.isDark
-                                                      ? AppColors.neonLime
-                                                      : const Color(0xFF0F766E),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                          if (p.hasDona &&
-                                              p.donaM2Formatted.isNotEmpty) ...[
-                                            const SizedBox(width: 8),
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                      horizontal: 7,
-                                                      vertical: 2),
-                                              decoration: BoxDecoration(
-                                                color: context.pillColor,
-                                                borderRadius:
-                                                    BorderRadius.circular(10),
-                                              ),
-                                              child: Text(
-                                                  '1 dona = ${p.donaM2Formatted}',
-                                                  style: const TextStyle(
-                                                      fontSize: 10,
-                                                      fontWeight:
-                                                          FontWeight.w700)),
-                                            ),
-                                          ],
+                                          // Kategoriya yorlig'i ko'rsatilmaydi
+                                          // Avval sort, keyin «1 dona = … m²»
                                           if (p.sortLabel.isNotEmpty) ...[
                                             const SizedBox(width: 8),
                                             Container(
@@ -1086,6 +1051,27 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                                       color: AppColors.green)),
                                             ),
                                           ],
+                                          if (p.hasDona &&
+                                              p.donaM2Formatted.isNotEmpty) ...[
+                                            const SizedBox(width: 8),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 7,
+                                                      vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: context.pillColor,
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                              ),
+                                              child: Text(
+                                                  '1 dona = ${p.donaM2Formatted}',
+                                                  style: const TextStyle(
+                                                      fontSize: 10,
+                                                      fontWeight:
+                                                          FontWeight.w700)),
+                                            ),
+                                          ],
                                           if (p.thickness != null) ...[
                                             const SizedBox(width: 6),
                                             Container(
@@ -1112,8 +1098,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                               ),
                                             ),
                                           ],
+                                          // Rang maydoniga sort yozilgan bo'lsa ikkinchi marta chiqmaydi
                                           if (p.color != null &&
-                                              p.color!.isNotEmpty) ...[
+                                              p.color!.isNotEmpty &&
+                                              p.color != p.sort) ...[
                                             const SizedBox(width: 6),
                                             StoneColorBadge(
                                                 colorName: p.color!),
@@ -1126,12 +1114,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                             WrapCrossAlignment.center,
                                         spacing: 8,
                                         children: [
-                                          Text(
-                                            'SKU: ${p.sku.isNotEmpty ? p.sku : 'Yo‘q'}',
-                                            style: const TextStyle(
-                                                color: AppColors.muted,
-                                                fontSize: 11),
-                                          ),
+                                          // Kod faqat QR yorliqda (SKU matni ikkinchi marta yozilmaydi)
                                           InkWell(
                                             onTap: () => _showQrLabel(p),
                                             borderRadius:

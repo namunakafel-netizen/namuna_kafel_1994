@@ -140,7 +140,7 @@ Manba: `backend/app/services/namuna_ai.py`, `backend/app/routers/ai.py`.
 
 <!-- AVTOMATIK QISM: BOSHI -->
 
-_Koddan avtomatik yig'ildi: 2026-12-25T09:37:31+00:00 (server versiyasi 4.0-unified). Qo'lda tahrirlamang — `python scripts/build_ai_knowledge.py` qayta yozadi._
+_Koddan avtomatik yig'ildi: 2026-12-26T15:34:01+00:00 (server versiyasi 4.0.2-audit). Qo'lda tahrirlamang — `python scripts/build_ai_knowledge.py` qayta yozadi._
 
 ### Modullar (17 ta)
 
@@ -241,7 +241,7 @@ Ta'minotchidan tovar kirimi: miqdor, tannarx, to'lov turi, ta'minotchiga qarz va
 
 - **Menyu ruxsat kaliti:** `purchases`
 - **Ekranlar:** `app/lib/ui/purchases_screen.dart`
-- **Server routerlari:** stock (7 ta yo'l)
+- **Server routerlari:** stock (8 ta yo'l)
 - **Jadvallar:** stock_movements, purchase_payments, products, product_price_logs
 - **Bog'liq bo'limlar:** Ombor, Mahsulotlar, Moliya
 - Tannarx o'rtacha tortilgan usulda yangilanadi; narx o'zgarishlari tarixga yoziladi.
@@ -291,7 +291,7 @@ Qoldiqlar, kam qolgan/tugaganlar, ombor harakatlari tarixi, inventarizatsiya (tu
 
 - **Menyu ruxsat kaliti:** `stock`
 - **Ekranlar:** `app/lib/ui/stock_screen.dart`
-- **Server routerlari:** stock (7 ta yo'l)
+- **Server routerlari:** stock (8 ta yo'l)
 - **Jadvallar:** products, stock_movements
 - **Bog'liq bo'limlar:** Mahsulotlar, Xaridlar (ta'minotchidan kirim), Savdo (POS / kassa), Ishlab chiqarish (sex)
 - Qoldiq products.stock ustunida saqlanadi; har o'zgarish stock_movements ga yoziladi (opening, purchase, sale, production, raw_consumption, return, adjustment).
@@ -559,7 +559,7 @@ Ma'lumot: app_settings, ai_user_prefs. Manba: `backend/app/routers/settings.py, 
 - **Xarajat keskin oshishi:** tur bo'yicha oxirgi 30 kun vs oldingi 30 kun: +50% va kamida 100 000 so'm — ogohlantirish, +100% — jiddiy
 - **Haftalik:** «haftalik» = oxirgi 7 kun (Asosiy oyna kabi); «shu hafta» = dushanbadan bugungacha
 
-### API yo'llari (165 ta)
+### API yo'llari (166 ta)
 
 
 **auth**
@@ -608,7 +608,8 @@ Ma'lumot: app_settings, ai_user_prefs. Manba: `backend/app/routers/settings.py, 
 
 | Usul | Yo'l | Kim ishlata oladi | Izoh |
 |---|---|---|---|
-| GET | `/stock/movements` | har qanday kirgan xodim |  |
+| GET | `/stock/audit` | admin, boshliq, ish_boshqaruvchi, master | Kirim-chiqim tekshiruvi (faqat o'qiydi): mahsulot qoldig'i harakatlarga, cheklar omborga mosmi, |
+| GET | `/stock/movements` | har qanday kirgan xodim | Ombor harakatlari (eng yangisi birinchi). kind=purchase — faqat xaridlar: ular savdo harakatlari |
 | POST | `/stock/purchase` | admin, ish_boshqaruvchi, master | Xarid kirimi. Tannarx — o'rtacha tortilgan (weighted average) usulida yangilanadi. |
 | POST | `/stock/adjust` | admin, ish_boshqaruvchi, master |  |
 | POST | `/stock/clean-purchases` | admin, ish_boshqaruvchi, master | Barcha xarid (purchase) yozuvlarini o'chirish; kirim qilingan miqdor qoldiqdan ayiriladi. |
