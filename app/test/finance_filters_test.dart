@@ -67,7 +67,7 @@ void main() {
     expect(find.descendant(of: period, matching: find.text('Bugun')), findsOneWidget);
   });
 
-  testWidgets('Chiqim oynasi: sarlavhada tugma yo‘q, kategoriya menyusi, bonus uchun ishchi tanlanadi', (tester) async {
+  testWidgets('Chiqim oynasi: sarlavhada Oylik to‘lash yo‘q, kategoriya menyusi, bonus uchun ishchi tanlanadi', (tester) async {
     tester.view.physicalSize = const Size(1400, 1000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -93,7 +93,8 @@ void main() {
       child: const MaterialApp(home: Scaffold(body: FinanceScreen())),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('+ Chiqim / Kirim'), findsNothing);
+    expect(find.text('Oylik to‘lash'), findsNothing); // sarlavhadan olib tashlangan
+    expect(find.text('+ Chiqim / Kirim'), findsOneWidget);
 
     final saved = FinanceTransactionDialog.show(tester.element(find.byType(FinanceScreen)));
     await tester.pumpAndSettle();

@@ -1541,9 +1541,9 @@ void main() {
     expect(find.text('Barcha amallar'), findsOneWidget);
     expect(find.text('Transport / Yoqilg‘i'), findsWidgets);
 
-    // Sarlavhadagi '+ Chiqim / Kirim' tugmasi olib tashlangan; dialog boshqa joylardan ochiladi
-    expect(find.text('+ Chiqim / Kirim'), findsNothing);
-    FinanceTransactionDialog.show(tester.element(find.byType(FinanceScreen)));
+    // Yangi operatsiya qo\'shish dialogi
+    expect(find.text('+ Chiqim / Kirim'), findsOneWidget);
+    await tester.tap(find.text('+ Chiqim / Kirim'));
     await tester.pumpAndSettle();
 
     expect(find.text('Chiqim kiritish (Xarajat)'), findsOneWidget);
@@ -1595,9 +1595,9 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
 
-    // 1. "Oylik to'lash" tugmasi mavjudligi va bosilishi
-    expect(find.text('Oylik to‘lash'), findsOneWidget);
-    await tester.tap(find.text('Oylik to‘lash'));
+    // 1. Sarlavhadagi "Oylik to'lash" tugmasi olib tashlangan; oylik "+ Chiqim / Kirim" orqali
+    expect(find.text('Oylik to‘lash'), findsNothing);
+    await tester.tap(find.text('+ Chiqim / Kirim'));
     await tester.pumpAndSettle();
 
     expect(find.text('Chiqim kiritish (Xarajat)'), findsOneWidget);
