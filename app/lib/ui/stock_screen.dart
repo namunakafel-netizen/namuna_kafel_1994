@@ -1114,14 +1114,20 @@ class _StockScreenState extends State<StockScreen> {
           ),
           child: Row(
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(14),
+              // Mahsulot rasmi (bosilsa kattalashadi); rasmi yo'q bo'lsa — bosh harf
+              GestureDetector(
+                onTap: () => showProductImagePreview(
+                  context,
+                  imageUrl: p.imageUrl,
+                  name: p.name,
+                  subtitle: 'Qoldiq: ${qty(p.stock)} ${p.unit}',
                 ),
-                child: Icon(Icons.layers_rounded, color: statusColor, size: 22),
+                child: ProductThumbnail(
+                  imageUrl: p.imageUrl,
+                  name: p.name,
+                  size: 52,
+                  borderRadius: 14,
+                ),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -1130,12 +1136,30 @@ class _StockScreenState extends State<StockScreen> {
                   children: [
                     Row(
                       children: [
+                        // Nom va uning o'ng tomonida sort — bitta qatorda, orasi 20 px.
+                        // Ular qolgan kenglikni egallaydi, holat yorlig'i doim o'ng chetda (hamma kartochkada bir xil joyda).
                         Expanded(
-                          child: Text(
-                            p.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  p.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                                ),
+                              ),
+                              if (_sortLabel(p.sort) != null) ...[
+                                const SizedBox(width: 20),
+                                Text(
+                                  _sortLabel(p.sort)!,
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                      color: context.mutedColor),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -1158,17 +1182,19 @@ class _StockScreenState extends State<StockScreen> {
                       spacing: 6,
                       runSpacing: 4,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: context.isDark ? const Color(0xFF22262B) : const Color(0xFFE2E8F0),
-                            borderRadius: BorderRadius.circular(6),
+                        // Kategoriya o'rniga mahsulot kodi
+                        if (p.sku.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: context.isDark ? const Color(0xFF22262B) : const Color(0xFFE2E8F0),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              'Kod: ${p.sku}',
+                              style: TextStyle(color: context.mutedColor, fontSize: 10.5, fontWeight: FontWeight.w600),
+                            ),
                           ),
-                          child: Text(
-                            p.category ?? 'Material',
-                            style: TextStyle(color: context.mutedColor, fontSize: 10.5, fontWeight: FontWeight.w600),
-                          ),
-                        ),
                         if (sizeStr != null)
                           Text(
                             sizeStr,
@@ -1654,3 +1680,12 @@ class _StockPurchaseDialogState extends State<StockPurchaseDialog> {
   }
 }
 
+/// Sort yozuvi: «1», «sort 1», «1-sort», «1.5» → «1-sort», «1.5-sort»; boshqa qiymatlar (kod, rang) — o'zicha.
+String? _sortLabel(String? raw) {
+  final v = (raw ?? '').trim();
+  if (v.isEmpty) return null;
+  final m = RegExp(r'^(?:sort\s*)?(1[.,]5|[1-3]|oliy)(?:\s*-?\s*sort)?$', caseSensitive: false)
+      .firstMatch(v);
+  if (m != null) return '${m.group(1)!.replaceAll(',', '.').toLowerCase()}-sort';
+  return v;
+}
