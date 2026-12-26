@@ -66,4 +66,70 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.descendant(of: period, matching: find.text('Bugun')), findsOneWidget);
   });
+
+  testWidgets('Chiqim oynasi: sarlavhada tugma yo‘q, kategoriya menyusi, bonus uchun ishchi tanlanadi', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final store = MockStore();
+    final repos = AppRepositories(
+      auth: MockAuthRepository(store), products: MockProductRepository(store),
+      sales: MockSalesRepository(store), finance: MockFinanceRepository(store),
+      production: MockProductionRepository(store), users: MockUserRepository(store),
+      stock: MockStockRepository(store), notifications: MockNotificationRepository(store),
+      customers: MockCustomerRepository(store), attendance: MockAttendanceRepository(store),
+      deliveries: MockDeliveryRepository(store),
+    );
+    final auth = AuthController(repos.auth);
+    await auth.login('admin', 'admin12345', Role.admin);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        Provider<AppRepositories>.value(value: repos),
+        ChangeNotifierProvider.value(value: auth),
+        ChangeNotifierProvider(create: (_) => CartController(repos.sales)),
+        ChangeNotifierProvider(create: (_) => CurrencyController()),
+        ChangeNotifierProvider(create: (_) => ThemeController()),
+      ],
+      child: const MaterialApp(home: Scaffold(body: FinanceScreen())),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('+ Chiqim / Kirim'), findsNothing);
+
+    final saved = FinanceTransactionDialog.show(tester.element(find.byType(FinanceScreen)));
+    await tester.pumpAndSettle();
+    final menu = find.byKey(const ValueKey('finance_category_menu'));
+    expect(menu, findsOneWidget);
+    expect(find.byKey(const ValueKey('bonus_employee_menu')), findsNothing);
+
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.emoji_events_rounded), findsWidgets);
+    await tester.tap(find.text('Mukofot / Bonus').last);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: menu, matching: find.text('Mukofot / Bonus')), findsOneWidget);
+    final emp = find.byKey(const ValueKey('bonus_employee_menu'));
+    expect(emp, findsOneWidget);
+    expect(find.textContaining('Xodimlarni tanlang'), findsNothing); // oylik ro'yxati emas
+
+    // Ishchi tanlamasdan saqlab bo'lmaydi
+    await tester.enterText(find.widgetWithText(TextField, '0'), '300000');
+    await tester.tap(find.text('Kiritish'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mukofot kimga berilayotganini tanlang'), findsOneWidget);
+
+    final users = (await repos.users.list()).where((u) => u.role != Role.admin && u.role != Role.master).toList();
+    final target = users.first;
+    await tester.tap(emp);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(target.fullName).last);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: emp, matching: find.text(target.fullName)), findsOneWidget);
+
+    await tester.tap(find.text('Kiritish'));
+    await tester.pumpAndSettle();
+    expect(await saved, true);
+    final txs = await repos.finance.listTransactions();
+    final bonus = txs.firstWhere((t) => t.category == 'Mukofot / Bonus' && t.amount == 300000);
+    expect(bonus.note, startsWith('Mukofot: ${target.fullName} ('));
+  });
 }

@@ -1541,9 +1541,9 @@ void main() {
     expect(find.text('Barcha amallar'), findsOneWidget);
     expect(find.text('Transport / Yoqilg‘i'), findsWidgets);
 
-    // Yangi operatsiya qo\'shish dialogi
-    expect(find.text('+ Chiqim / Kirim'), findsOneWidget);
-    await tester.tap(find.text('+ Chiqim / Kirim'));
+    // Sarlavhadagi '+ Chiqim / Kirim' tugmasi olib tashlangan; dialog boshqa joylardan ochiladi
+    expect(find.text('+ Chiqim / Kirim'), findsNothing);
+    FinanceTransactionDialog.show(tester.element(find.byType(FinanceScreen)));
     await tester.pumpAndSettle();
 
     expect(find.text('Chiqim kiritish (Xarajat)'), findsOneWidget);
