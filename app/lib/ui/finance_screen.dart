@@ -52,6 +52,88 @@ class _FinanceScreenState extends State<FinanceScreen> {
 
   // Jurnal filtrlari
   String _filterType = 'Barchasi'; // 'Barchasi', 'income', 'expense'
+
+  static const double _filterHeight = 44;
+
+  /// Jurnal filtri: belgili, yumaloq ochiladigan menyu (Mijozlar saralashi kabi)
+  Widget _filterMenu({
+    required Key menuKey,
+    required String tooltip,
+    required String value,
+    required List<(String, String, IconData, Color?)> options,
+    required ValueChanged<String> onSelected,
+  }) {
+    final isDark = context.isDark;
+    final cur = options.firstWhere((o) => o.$1 == value, orElse: () => options.first);
+    return PopupMenuButton<String>(
+      key: menuKey,
+      tooltip: tooltip,
+      initialValue: value,
+      position: PopupMenuPosition.under,
+      offset: const Offset(0, 6),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: context.borderColor),
+      ),
+      color: context.cardColor,
+      elevation: 6,
+      onSelected: onSelected,
+      itemBuilder: (ctx) => [
+        for (final o in options)
+          PopupMenuItem<String>(
+            value: o.$1,
+            height: 44,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(o.$3, size: 18, color: o.$4 ?? context.inkColor),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(o.$2,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight:
+                              o.$1 == value ? FontWeight.w800 : FontWeight.w500,
+                          color: context.inkColor)),
+                ),
+                if (o.$1 == value) ...[
+                  const SizedBox(width: 10),
+                  Icon(Icons.check_rounded,
+                      size: 18,
+                      color: isDark ? AppColors.neonLime : AppColors.green),
+                ],
+              ],
+            ),
+          ),
+      ],
+      child: Container(
+        height: _filterHeight,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF1E232B) : const Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: context.borderColor),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(cur.$3, size: 18, color: cur.$4 ?? context.mutedColor),
+            const SizedBox(width: 8),
+            Text(cur.$2,
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: context.inkColor)),
+            const SizedBox(width: 4),
+            Icon(Icons.keyboard_arrow_down_rounded,
+                size: 20, color: context.mutedColor),
+          ],
+        ),
+      ),
+    );
+  }
   String _filterCategory = 'Barchasi';
   String _dateFilter = 'bu_oy'; // 'bu_oy', 'hafta', 'bugun', 'barchasi'
   final _searchCtrl = TextEditingController();
@@ -3181,95 +3263,77 @@ class _FinanceScreenState extends State<FinanceScreen> {
             children: [
               Row(
                 children: [
-                  // Qidiruv
+                  // Qidiruv (balandligi tugmalar bilan bir xil: 44)
                   Expanded(
                     flex: 2,
-                    child: TextField(
-                      controller: _searchCtrl,
-                      decoration: InputDecoration(
-                        hintText:
-                            'Izoh, kategoriya yoki mas’ul bo‘yicha qidiruv...',
-                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                        isDense: true,
-                        filled: true,
-                        fillColor: isDark
-                            ? const Color(0xFF1E232B)
-                            : const Color(0xFFF8FAFC),
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(color: context.borderColor)),
-                        enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(color: context.borderColor)),
+                    child: SizedBox(
+                      height: _filterHeight,
+                      child: TextField(
+                        controller: _searchCtrl,
+                        textAlignVertical: TextAlignVertical.center,
+                        decoration: InputDecoration(
+                          hintText:
+                              'Izoh, kategoriya yoki mas’ul bo‘yicha qidiruv...',
+                          prefixIcon:
+                              const Icon(Icons.search_rounded, size: 20),
+                          isDense: true,
+                          contentPadding:
+                              const EdgeInsets.symmetric(horizontal: 12),
+                          filled: true,
+                          fillColor: isDark
+                              ? const Color(0xFF1E232B)
+                              : const Color(0xFFF8FAFC),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide:
+                                  BorderSide(color: context.borderColor)),
+                          enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide:
+                                  BorderSide(color: context.borderColor)),
+                        ),
+                        onChanged: (_) => setState(() {}),
                       ),
-                      onChanged: (_) => setState(() {}),
                     ),
                   ),
                   const SizedBox(width: 10),
 
                   // Turi bo'yicha filter
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF1E232B)
-                          : const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: context.borderColor),
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        value: _filterType,
-                        items: const [
-                          DropdownMenuItem(
-                              value: 'Barchasi', child: Text('Barcha amallar')),
-                          DropdownMenuItem(
-                              value: 'income', child: Text('Faqat Kirimlar')),
-                          DropdownMenuItem(
-                              value: 'expense', child: Text('Faqat Chiqimlar')),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) {
-                            setState(() => _filterType = val);
-                            _loadData();
-                          }
-                        },
-                      ),
-                    ),
+                  _filterMenu(
+                    menuKey: const ValueKey('finance_type_menu'),
+                    tooltip: 'Amal turi',
+                    value: _filterType,
+                    options: const [
+                      ('Barchasi', 'Barcha amallar', Icons.swap_vert_rounded,
+                          null),
+                      ('income', 'Faqat Kirimlar', Icons.arrow_downward_rounded,
+                          Color(0xFF10B981)),
+                      ('expense', 'Faqat Chiqimlar', Icons.arrow_upward_rounded,
+                          Color(0xFFEF4444)),
+                    ],
+                    onSelected: (val) {
+                      setState(() => _filterType = val);
+                      _loadData();
+                    },
                   ),
                   const SizedBox(width: 10),
 
                   // Sana oralig'i
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF1E232B)
-                          : const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: context.borderColor),
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        value: _dateFilter,
-                        items: const [
-                          DropdownMenuItem(
-                              value: 'bu_oy', child: Text('Shu oy')),
-                          DropdownMenuItem(
-                              value: 'hafta', child: Text('Shu hafta')),
-                          DropdownMenuItem(
-                              value: 'bugun', child: Text('Bugun')),
-                          DropdownMenuItem(
-                              value: 'barchasi', child: Text('Barcha davr')),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) {
-                            setState(() => _dateFilter = val);
-                            _loadData();
-                          }
-                        },
-                      ),
-                    ),
+                  _filterMenu(
+                    menuKey: const ValueKey('finance_period_menu'),
+                    tooltip: 'Davr',
+                    value: _dateFilter,
+                    options: const [
+                      ('bu_oy', 'Shu oy', Icons.calendar_month_rounded, null),
+                      ('hafta', 'Shu hafta', Icons.date_range_rounded, null),
+                      ('bugun', 'Bugun', Icons.today_rounded, null),
+                      ('barchasi', 'Barcha davr', Icons.all_inclusive_rounded,
+                          null),
+                    ],
+                    onSelected: (val) {
+                      setState(() => _dateFilter = val);
+                      _loadData();
+                    },
                   ),
                 ],
               ),
