@@ -48,6 +48,10 @@ void main() {
     expect(tester.getSize(type).height, h);
     expect(tester.getSize(period).height, h);
     expect(tester.getTopLeft(type).dy, tester.getTopLeft(search).dy); // bir qatorda tekis
+    // Ko'rinadigan chegara (InputDecorator) ham to'liq 44: tugmalar pastroq ko'rinmasin
+    final border = find.descendant(of: search, matching: find.byType(InputDecorator));
+    expect(tester.getSize(border).height, h);
+    expect(tester.getTopLeft(border).dy, tester.getTopLeft(type).dy);
 
     await tester.tap(type);
     await tester.pumpAndSettle();

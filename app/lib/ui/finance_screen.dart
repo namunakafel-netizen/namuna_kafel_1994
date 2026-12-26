@@ -3270,6 +3270,10 @@ class _FinanceScreenState extends State<FinanceScreen> {
                       height: _filterHeight,
                       child: TextField(
                         controller: _searchCtrl,
+                        // Chegara chizig'i ham butun 44 px ni to'ldirsin (tugmalar bilan teng)
+                        expands: true,
+                        maxLines: null,
+                        minLines: null,
                         textAlignVertical: TextAlignVertical.center,
                         decoration: InputDecoration(
                           hintText:
