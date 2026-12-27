@@ -1,6 +1,6 @@
 {
  "schema_version": 2,
- "generated_at": "2026-12-26T19:26:03+00:00",
+ "generated_at": "2026-12-26T19:47:11+00:00",
  "server_version": "4.0.2-audit",
  "roles": [
   {
@@ -2184,8 +2184,11 @@
    "path": "/deliveries/{delivery_id}/accept",
    "summary": "",
    "access": {
-    "level": "login",
-    "roles": []
+    "level": "roles",
+    "roles": [
+     "haydovchi",
+     "master"
+    ]
    }
   },
   {
@@ -6205,11 +6208,6 @@
    "title": "Ruxsat kaliti yo'q bo'lsa «ruxsat bor» deb olinadi",
    "detail": "RolePermissionsStore.can kalit topilmasa true qaytaradi: kassir va ish boshqaruvchida 'studio' kaliti yo'q, shuning uchun AI REKLAMA STUDIO menyusi ularga ko'rinadi.",
    "source": "app/lib/data/role_permissions_store.dart (can, _defaultPermissions)"
-  },
-  {
-   "title": "/setup-db ochiq",
-   "detail": "Baza bo'sh bo'lsagina ishlaydi va javobda boshlang'ich parollarni qaytaradi; ma'lumot bor bazada hech narsa qilmaydi.",
-   "source": "backend/app/main.py (setup_db)"
   }
  ],
  "business": {
@@ -6800,6 +6798,6 @@
   "modules": 17,
   "domains": 12
  },
- "fingerprint": "b871ebf1056c2d53",
+ "fingerprint": "deebc1df350278e2",
  "unverified": []
 }

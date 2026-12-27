@@ -140,7 +140,7 @@ Manba: `backend/app/services/namuna_ai.py`, `backend/app/routers/ai.py`.
 
 <!-- AVTOMATIK QISM: BOSHI -->
 
-_Koddan avtomatik yig'ildi: 2026-12-26T19:26:03+00:00 (server versiyasi 4.0.2-audit). Qo'lda tahrirlamang — `python scripts/build_ai_knowledge.py` qayta yozadi._
+_Koddan avtomatik yig'ildi: 2026-12-26T19:47:11+00:00 (server versiyasi 4.0.2-audit). Qo'lda tahrirlamang — `python scripts/build_ai_knowledge.py` qayta yozadi._
 
 ### Modullar (17 ta)
 
@@ -389,7 +389,6 @@ Admin savollariga dastur ma'lumotlaridan javob beradi (bazani faqat o'qiydi) va 
 - **Rollar ruxsatini har qanday xodim o'zgartira oladi.** POST /settings/permissions izohida «faqat Master va Admin» deyilgan, lekin kodda rol tekshiruvi yo'q. Ilova menyusiga ta'sir qiladi; server API'lari rolni alohida tekshiradi. _(backend/app/routers/settings.py (update_role_permissions))_
 - **Master parolini almashtirish ishlamaydi.** Ilova PATCH /users/change-password-master ni chaqiradi, serverda bunday yo'l yo'q. _(app/lib/ui/master_permissions_screen.dart:133)_
 - **Ruxsat kaliti yo'q bo'lsa «ruxsat bor» deb olinadi.** RolePermissionsStore.can kalit topilmasa true qaytaradi: kassir va ish boshqaruvchida 'studio' kaliti yo'q, shuning uchun AI REKLAMA STUDIO menyusi ularga ko'rinadi. _(app/lib/data/role_permissions_store.dart (can, _defaultPermissions))_
-- **/setup-db ochiq.** Baza bo'sh bo'lsagina ishlaydi va javobda boshlang'ich parollarni qaytaradi; ma'lumot bor bazada hech narsa qilmaydi. _(backend/app/main.py (setup_db))_
 
 ### Biznes bilimlari: tushunchalar va haqiqiy jadvallar
 
@@ -705,7 +704,7 @@ Ma'lumot: app_settings, ai_user_prefs. Manba: `backend/app/routers/settings.py, 
 | PUT | `/deliveries/{delivery_id}` | admin, boshliq, ish_boshqaruvchi, kassir, master |  |
 | PATCH | `/deliveries/{delivery_id}/status` | admin, boshliq, haydovchi, ish_boshqaruvchi, kassir, master |  |
 | DELETE | `/deliveries/{delivery_id}` | admin, master |  |
-| POST | `/deliveries/{delivery_id}/accept` | har qanday kirgan xodim |  |
+| POST | `/deliveries/{delivery_id}/accept` | haydovchi, master |  |
 | POST | `/deliveries/{delivery_id}/reject` | har qanday kirgan xodim |  |
 
 **settings**
