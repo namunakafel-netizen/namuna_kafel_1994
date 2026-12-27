@@ -16,3 +16,5 @@ DEFAULT_MASTER_HASH = ""
 DEFAULT_ADMIN_HASH = ""
 # Bo'sh bazada namunaviy mahsulot va bildirishnomalar (SEED_SAMPLE_DATA=0/1 ustun turadi)
 SEED_SAMPLE_DATA = False
+# AI Reklama Studio: Kafel'da o'chiq (server /studio yo'llarini yopadi, tashqi AI xizmatiga hech narsa ketmaydi)
+STUDIO_ENABLED = False

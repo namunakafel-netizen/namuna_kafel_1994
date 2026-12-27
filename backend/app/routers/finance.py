@@ -4,7 +4,7 @@ import json
 import time as time_mod
 import urllib.request
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -134,8 +134,10 @@ def list_transactions(
     if date_to:
         stmt_exp = stmt_exp.where(m.Expense.created_at <= datetime.combine(date_to, time.max))
     if real_type == "expense":
-        # Mijozga qaytarilgan pul ham kassadan chiqim sifatida ko'rinadi
-        stmt_exp = stmt_exp.where(m.Expense.type.in_(("expense", "refund")))
+        # Mijozga qaytarilgan pul chiqim emas: u savdo tushumidan ayiriladi (pastda)
+        stmt_exp = stmt_exp.where(m.Expense.type == "expense")
+    elif real_type == "income":
+        stmt_exp = stmt_exp.where(m.Expense.type.in_(("income", "refund")))
     elif real_type:
         stmt_exp = stmt_exp.where(m.Expense.type == real_type)
     if real_cat:
@@ -144,16 +146,19 @@ def list_transactions(
     expenses = db.scalars(stmt_exp.order_by(m.Expense.created_at.desc()).limit(limit)).all()
     for e in expenses:
         user_name = e.creator.full_name if e.creator else "Boshqaruvchi"
+        is_refund = e.type == "refund"
         items.append(
             FinanceTransactionOut(
                 id=e.id,
-                type="expense" if e.type == "refund" else (e.type or "expense"),
+                # Qaytarilgan pul: savdo tushumidan ayiriladigan manfiy kirim
+                type="income" if is_refund else (e.type or "expense"),
                 category=e.category,
-                amount=e.amount,
+                amount=-e.amount if is_refund else e.amount,
                 payment_method=e.payment_method or "cash",
                 note=e.note,
                 date=e.created_at,
                 created_by_name=user_name,
+                source="refund" if is_refund else "expense",
             )
         )
 
@@ -185,6 +190,7 @@ def list_transactions(
                     note=f"Buyurtma #{s.id} ({cust_name})" + (f": {s.note}" if s.note else ""),
                     date=p.created_at,
                     created_by_name="Kassa",
+                    source="payment",
                 )
             )
 
@@ -223,7 +229,32 @@ def add_transaction(
         note=e.note,
         date=e.created_at,
         created_by_name=user.full_name,
+        source="expense",
     )
+
+
+@router.delete("/finance/transactions/{expense_id}", status_code=204)
+def delete_transaction(expense_id: int, db: Session = Depends(get_db), admin: m.User = Depends(_admin)):
+    """Xato kiritilgan kirim/chiqimni o'chirish (faqat admin). Qaytarilgan pul va chek to'lovlari
+    bu yerda o'chmaydi: ular chek bilan bog'liq (bekor qilish/tiklash orqali o'zgaradi)."""
+    e = db.get(m.Expense, expense_id)
+    if e is None:
+        raise HTTPException(404, "Yozuv topilmadi")
+    if e.type == "refund":
+        raise HTTPException(400, "Mijozga qaytarilgan pul chek bilan bog'liq: uni o'chirib bo'lmaydi")
+    who = admin.full_name or admin.username
+    kind = "Kirim" if e.type == "income" else "Chiqim"
+    when = e.created_at.strftime("%d.%m.%Y") if e.created_at else ""
+    # Iz qoladi: kim, qachon, qaysi yozuvni o'chirgani
+    db.add(m.Notification(
+        title=f"{kind} o‘chirildi",
+        message=f"{who} o‘chirdi: {e.category} — {e.amount:,.0f} so‘m ({when})".replace(",", " ")
+                + (f". Izoh: {e.note}" if e.note else ""),
+        kind="warning",
+    ))
+    db.delete(e)
+    db.commit()
+    return None
 
 
 @router.get("/finance/monthly-comparison", response_model=MonthlyComparisonOut)

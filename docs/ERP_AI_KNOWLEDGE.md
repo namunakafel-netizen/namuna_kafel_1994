@@ -140,7 +140,7 @@ Manba: `backend/app/services/namuna_ai.py`, `backend/app/routers/ai.py`.
 
 <!-- AVTOMATIK QISM: BOSHI -->
 
-_Koddan avtomatik yig'ildi: 2026-12-26T16:47:18+00:00 (server versiyasi 4.0.2-audit). Qo'lda tahrirlamang — `python scripts/build_ai_knowledge.py` qayta yozadi._
+_Koddan avtomatik yig'ildi: 2026-12-26T19:47:11+00:00 (server versiyasi 4.0.2-audit). Qo'lda tahrirlamang — `python scripts/build_ai_knowledge.py` qayta yozadi._
 
 ### Modullar (17 ta)
 
@@ -150,7 +150,7 @@ Davr (bugun/hafta/oy/yil/barchasi) bo'yicha savdo, kassaga tushgan pul, nasiya v
 
 - **Menyu ruxsat kaliti:** `dashboard`
 - **Ekranlar:** `app/lib/ui/dashboard_screen.dart`
-- **Server routerlari:** finance, sales, products, production (40 ta yo'l)
+- **Server routerlari:** finance, sales, products, production (41 ta yo'l)
 - **Jadvallar:** sales, payments, expenses, products, production_tasks
 - **Bog'liq bo'limlar:** Moliya, Savdolar (cheklar tarixi), Nasiyalar (mijozlar qarzi), Ombor, Ishlab chiqarish (sex)
 - «Barchasi» davrida raqamlar /finance/summary dan olinadi; boshqa davrlarda ilova cheklar ro'yxatidan o'zi hisoblaydi (to'langan qism = kassaga, qolgani = nasiya).
@@ -254,7 +254,7 @@ Davr bo'yicha savdo, kassaga tushgan pul, tannarx, xarajatlar, sof foyda; kirim-
 
 - **Menyu ruxsat kaliti:** `finance`
 - **Ekranlar:** `app/lib/ui/finance_screen.dart`
-- **Server routerlari:** finance (9 ta yo'l)
+- **Server routerlari:** finance (10 ta yo'l)
 - **Jadvallar:** sales, payments, expenses
 - **Bog'liq bo'limlar:** Asosiy oyna (Dashboard), Savdolar (cheklar tarixi), Xodimlar, davomat va maosh, Xaridlar (ta'minotchidan kirim)
 - Kassaga tushgan = to'lovlar − mijozlarga qaytarilgan (refund); sof foyda = savdo − tannarx − xarajat.
@@ -268,7 +268,7 @@ Alohida analitika bo'limi YO'Q. Tahliliy ma'lumotlar: Asosiy oyna (kartalar, gra
 
 - **Menyu ruxsat kaliti:** yo‘q
 - **Ekranlar:** —
-- **Server routerlari:** finance, ai (55 ta yo'l)
+- **Server routerlari:** finance, ai (56 ta yo'l)
 - **Jadvallar:** —
 - **Bog'liq bo'limlar:** Asosiy oyna (Dashboard), Moliya, Namuna AI
 - _Manba: app/lib/ui/home_shell.dart (_destinationsFor)_
@@ -389,7 +389,6 @@ Admin savollariga dastur ma'lumotlaridan javob beradi (bazani faqat o'qiydi) va 
 - **Rollar ruxsatini har qanday xodim o'zgartira oladi.** POST /settings/permissions izohida «faqat Master va Admin» deyilgan, lekin kodda rol tekshiruvi yo'q. Ilova menyusiga ta'sir qiladi; server API'lari rolni alohida tekshiradi. _(backend/app/routers/settings.py (update_role_permissions))_
 - **Master parolini almashtirish ishlamaydi.** Ilova PATCH /users/change-password-master ni chaqiradi, serverda bunday yo'l yo'q. _(app/lib/ui/master_permissions_screen.dart:133)_
 - **Ruxsat kaliti yo'q bo'lsa «ruxsat bor» deb olinadi.** RolePermissionsStore.can kalit topilmasa true qaytaradi: kassir va ish boshqaruvchida 'studio' kaliti yo'q, shuning uchun AI REKLAMA STUDIO menyusi ularga ko'rinadi. _(app/lib/data/role_permissions_store.dart (can, _defaultPermissions))_
-- **/setup-db ochiq.** Baza bo'sh bo'lsagina ishlaydi va javobda boshlang'ich parollarni qaytaradi; ma'lumot bor bazada hech narsa qilmaydi. _(backend/app/main.py (setup_db))_
 
 ### Biznes bilimlari: tushunchalar va haqiqiy jadvallar
 
@@ -559,7 +558,7 @@ Ma'lumot: app_settings, ai_user_prefs. Manba: `backend/app/routers/settings.py, 
 - **Xarajat keskin oshishi:** tur bo'yicha oxirgi 30 kun vs oldingi 30 kun: +50% va kamida 100 000 so'm — ogohlantirish, +100% — jiddiy
 - **Haftalik:** «haftalik» = oxirgi 7 kun (Asosiy oyna kabi); «shu hafta» = dushanbadan bugungacha
 
-### API yo'llari (167 ta)
+### API yo'llari (168 ta)
 
 
 **auth**
@@ -665,6 +664,7 @@ Ma'lumot: app_settings, ai_user_prefs. Manba: `backend/app/routers/settings.py, 
 | GET | `/expenses` | admin, boshliq, kassir, master |  |
 | GET | `/finance/transactions` | admin, boshliq, kassir, master | Barcha kirim va chiqim operatsiyalari jurnali. |
 | POST | `/finance/transactions` | admin, boshliq, kassir, master | Yangi kirim yoki chiqim yozuvini kiritish. |
+| DELETE | `/finance/transactions/{expense_id}` | admin, master | Xato kiritilgan kirim/chiqimni o'chirish (faqat admin). Qaytarilgan pul va chek to'lovlari |
 | GET | `/finance/monthly-comparison` | admin, boshliq, kassir, master | Davrlarni (oylik yoki ixtiyoriy tanlangan davr) o'rtasida solishtirish. |
 | GET | `/finance/revenue-breakdown` | admin, boshliq, kassir, master | Nimadan ko'p pul tushdi (Kategoriyalar, mahsulotlar, xizmatlar va to'lov turlari bo'yicha). |
 | GET | `/finance/export` | admin, boshliq, kassir, master | Excel formatidagi CSV hisobot fayli (UTF-8 BOM bilan). |
@@ -704,7 +704,7 @@ Ma'lumot: app_settings, ai_user_prefs. Manba: `backend/app/routers/settings.py, 
 | PUT | `/deliveries/{delivery_id}` | admin, boshliq, ish_boshqaruvchi, kassir, master |  |
 | PATCH | `/deliveries/{delivery_id}/status` | admin, boshliq, haydovchi, ish_boshqaruvchi, kassir, master |  |
 | DELETE | `/deliveries/{delivery_id}` | admin, master |  |
-| POST | `/deliveries/{delivery_id}/accept` | har qanday kirgan xodim |  |
+| POST | `/deliveries/{delivery_id}/accept` | haydovchi, master |  |
 | POST | `/deliveries/{delivery_id}/reject` | har qanday kirgan xodim |  |
 
 **settings**

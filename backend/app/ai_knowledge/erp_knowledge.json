@@ -1,6 +1,6 @@
 {
  "schema_version": 2,
- "generated_at": "2026-12-26T16:47:18+00:00",
+ "generated_at": "2026-12-26T19:47:11+00:00",
  "server_version": "4.0.2-audit",
  "roles": [
   {
@@ -112,6 +112,7 @@
     "GET /expenses",
     "GET /finance/transactions",
     "POST /finance/transactions",
+    "DELETE /finance/transactions/{expense_id}",
     "GET /finance/monthly-comparison",
     "GET /finance/revenue-breakdown",
     "GET /finance/export",
@@ -512,6 +513,7 @@
     "GET /expenses",
     "GET /finance/transactions",
     "POST /finance/transactions",
+    "DELETE /finance/transactions/{expense_id}",
     "GET /finance/monthly-comparison",
     "GET /finance/revenue-breakdown",
     "GET /finance/export",
@@ -547,6 +549,7 @@
     "GET /expenses",
     "GET /finance/transactions",
     "POST /finance/transactions",
+    "DELETE /finance/transactions/{expense_id}",
     "GET /finance/monthly-comparison",
     "GET /finance/revenue-breakdown",
     "GET /finance/export",
@@ -1852,6 +1855,19 @@
   },
   {
    "module": "finance",
+   "method": "DELETE",
+   "path": "/finance/transactions/{expense_id}",
+   "summary": "Xato kiritilgan kirim/chiqimni o'chirish (faqat admin). Qaytarilgan pul va chek to'lovlari",
+   "access": {
+    "level": "roles",
+    "roles": [
+     "admin",
+     "master"
+    ]
+   }
+  },
+  {
+   "module": "finance",
    "method": "GET",
    "path": "/finance/monthly-comparison",
    "summary": "Davrlarni (oylik yoki ixtiyoriy tanlangan davr) o'rtasida solishtirish.",
@@ -2168,8 +2184,11 @@
    "path": "/deliveries/{delivery_id}/accept",
    "summary": "",
    "access": {
-    "level": "login",
-    "roles": []
+    "level": "roles",
+    "roles": [
+     "haydovchi",
+     "master"
+    ]
    }
   },
   {
@@ -6189,11 +6208,6 @@
    "title": "Ruxsat kaliti yo'q bo'lsa «ruxsat bor» deb olinadi",
    "detail": "RolePermissionsStore.can kalit topilmasa true qaytaradi: kassir va ish boshqaruvchida 'studio' kaliti yo'q, shuning uchun AI REKLAMA STUDIO menyusi ularga ko'rinadi.",
    "source": "app/lib/data/role_permissions_store.dart (can, _defaultPermissions)"
-  },
-  {
-   "title": "/setup-db ochiq",
-   "detail": "Baza bo'sh bo'lsagina ishlaydi va javobda boshlang'ich parollarni qaytaradi; ma'lumot bor bazada hech narsa qilmaydi.",
-   "source": "backend/app/main.py (setup_db)"
   }
  ],
  "business": {
@@ -6779,11 +6793,11 @@
   }
  ],
  "stats": {
-  "api": 167,
+  "api": 168,
   "tables": 35,
   "modules": 17,
   "domains": 12
  },
- "fingerprint": "7b429413506ef0df",
+ "fingerprint": "deebc1df350278e2",
  "unverified": []
 }
