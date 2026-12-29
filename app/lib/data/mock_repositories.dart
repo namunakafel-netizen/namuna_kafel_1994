@@ -2097,11 +2097,14 @@ class MockAttendanceRepository implements AttendanceRepository {
   }
 
   @override
-  Future<ScanResult> scan(String code, {String? device}) async {
-    final uid = _badges.entries.where((e) => e.value == code).map((e) => e.key).firstOrNull;
+  Future<ScanResult> scan(String code, {String? device, DateTime? scannedAt}) async {
+    var uid = _badges.entries.where((e) => e.value == code).map((e) => e.key).firstOrNull;
+    if (uid == null && code.startsWith('NKX3-')) {
+      uid = int.tryParse(code.split('-')[1]); // sinov rejimi: telefon kodi imzosi tekshirilmaydi
+    }
     if (uid == null) throw ApiException('QR karta tanilmadi', 404);
     final u = _s.users.values.map((e) => e.user).firstWhere((x) => x.id == uid);
-    final now = DateTime.now();
+    final now = scannedAt ?? DateTime.now();
     final active = _scans.where((s) => s.userId == uid && !s.cancelled).toList();
     final last = active.isEmpty ? null : active.last;
     final kind = last?.kind == 'in' ? 'out' : 'in';
@@ -2130,6 +2133,9 @@ class MockAttendanceRepository implements AttendanceRepository {
 
   @override
   Future<String> myQr({required int userId}) async => (await badge(userId)).code;
+
+  @override
+  Future<String> myQrKey({required int userId}) async => 'mock-key-$userId';
 
   @override
   Future<MySalary> mySalary({required String month, required int userId}) async {

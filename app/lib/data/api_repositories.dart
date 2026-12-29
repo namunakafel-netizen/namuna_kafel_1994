@@ -803,12 +803,19 @@ class ApiAttendanceRepository implements AttendanceRepository {
   }
 
   @override
-  Future<ScanResult> scan(String code, {String? device}) async {
+  Future<ScanResult> scan(String code, {String? device, DateTime? scannedAt}) async {
     final j = await _api.post('/attendance/scan', body: {
       'code': code,
       if (device != null) 'device': device,
+      if (scannedAt != null) 'scanned_at': scannedAt.toUtc().toIso8601String(),
     }) as Map<String, dynamic>;
     return ScanResult.fromJson(j);
+  }
+
+  @override
+  Future<String> myQrKey({required int userId}) async {
+    final j = await _api.get('/attendance/my-qr-key') as Map<String, dynamic>;
+    return (j['key'] ?? '').toString();
   }
 
   @override

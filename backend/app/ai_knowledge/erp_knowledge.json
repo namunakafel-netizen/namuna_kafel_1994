@@ -1,6 +1,6 @@
 {
  "schema_version": 2,
- "generated_at": "2026-12-29T15:50:27+00:00",
+ "generated_at": "2026-12-29T16:14:49+00:00",
  "server_version": "4.0.2-audit",
  "roles": [
   {
@@ -791,6 +791,7 @@
     "GET /attendance/salary-report",
     "GET /attendance/my-salary",
     "GET /attendance/my-qr",
+    "GET /attendance/my-qr-key",
     "POST /attendance/scan",
     "GET /attendance/scans",
     "GET /attendance/badge/{user_id}",
@@ -2103,6 +2104,16 @@
    "method": "GET",
    "path": "/attendance/my-qr",
    "summary": "Xodim telefonidagi kirish QR kodi: 60 soniya yaroqli va bir martalik.",
+   "access": {
+    "level": "login",
+    "roles": []
+   }
+  },
+  {
+   "module": "attendance",
+   "method": "GET",
+   "path": "/attendance/my-qr-key",
+   "summary": "Telefon internetsiz ham kirish kodini o'zi hosil qilishi uchun kalit (faqat o'ziga).",
    "access": {
     "level": "login",
     "roles": []
@@ -3583,6 +3594,13 @@
     {
      "name": "created_by",
      "type": "INTEGER",
+     "nullable": true,
+     "primary_key": false,
+     "fk": []
+    },
+    {
+     "name": "token_sig",
+     "type": "VARCHAR(32)",
      "nullable": true,
      "primary_key": false,
      "fk": []
@@ -6961,11 +6979,11 @@
   }
  ],
  "stats": {
-  "api": 174,
+  "api": 175,
   "tables": 37,
   "modules": 17,
   "domains": 12
  },
- "fingerprint": "66d1e69d9962febd",
+ "fingerprint": "74618c1949545cd0",
  "unverified": []
 }
