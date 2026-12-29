@@ -1,6 +1,7 @@
 import calendar
 import json
-from datetime import datetime, timezone, time as dt_time
+import secrets
+from datetime import datetime, timedelta, timezone, time as dt_time
 from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session
 from .. import roles
 from ..database import get_db
 from ..deps import get_current_user, require_roles
-from ..models import AppSetting, Attendance, User, Delivery, Expense, get_server_now
+from ..models import AppSetting, Attendance, AttendanceScan, StaffBadge, User, Delivery, Expense, get_server_now
 from ..schemas import (
     AttendanceBulkCheckIn,
     AttendanceCheckIn,
@@ -102,6 +103,12 @@ def _apply_auto_checkout(db: Session, records: list[Attendance]) -> None:
     changed = False
 
     for r in records:
+        if r.check_in and not r.check_out and _is_scan_record(r):
+            # Skaner yozuvi: ish vaqti tugagach ochiq qolgan oxirgi kirish smena oxirida yopiladi,
+            # tanaffuslar (tasdiqlangan chiqishlar) ishlagan soatga qo'shilmaydi
+            if _rebuild_from_scans(db, r.user_id, r.date, commit=False):
+                changed = True
+            continue
         if r.check_in and not r.check_out:
             rec_date = datetime.strptime(r.date, "%Y-%m-%d").date()
             shift_end = datetime.combine(rec_date, dt_time(end_h, end_m))
@@ -528,19 +535,28 @@ def get_salary_report(
     db: Session = Depends(get_db),
     _: User = Depends(require_roles(roles.ADMIN, roles.HEAD)),
 ):
-    try:
-        year, mon = (int(x) for x in month.split("-"))
-        total_working_days = calendar.monthrange(year, mon)[1]
-    except (ValueError, calendar.IllegalMonthError):
-        raise HTTPException(400, "Oy YYYY-MM ko'rinishida bo'lishi kerak")
     # Xo'jayinga (admin) oylik to'lanmaydi - ro'yxatdan chiqariladi!
     users = db.scalars(
         select(User).where(User.is_active == True, User.role != roles.ADMIN).order_by(User.id)
     ).all()
+    return _salary_report(db, month, users)
 
+
+def _month_days(month: str) -> int:
+    try:
+        year, mon = (int(x) for x in month.split("-"))
+        return calendar.monthrange(year, mon)[1]
+    except (ValueError, calendar.IllegalMonthError):
+        raise HTTPException(400, "Oy YYYY-MM ko'rinishida bo'lishi kerak")
+
+
+def _salary_report(db: Session, month: str, users) -> list[SalaryReportItem]:
+    """Berilgan xodimlar uchun oylik hisobi (admin hisoboti va xodimning o'z kabineti bir xil hisoblaydi)."""
+    total_working_days = _month_days(month)
+    ids = [u.id for u in users]
     attendances = db.scalars(
-        select(Attendance).where(Attendance.date.startswith(month))
-    ).all()
+        select(Attendance).where(Attendance.date.startswith(month), Attendance.user_id.in_(ids))
+    ).all() if ids else []
     _load_shift_config(db)
     _fix_stale_late(db, attendances)
     _apply_auto_checkout(db, attendances)
@@ -678,4 +694,236 @@ def get_salary_report(
         )
 
     return report
+
+
+@router.get("/my-salary")
+def my_salary(
+    month: str = Query(..., description="YYYY-MM formati"),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Xodim kabineti: faqat O'ZINING shu oydagi davomati, ishlab topgani, ish orasida olgan pullari
+    (avans/oylik) va oy oxirida qoladigan puli. Boshqa xodimning ma'lumoti hech qachon qaytmaydi."""
+    _month_days(month)
+    item = _salary_report(db, month, [user])[0]
+    name_pat = f"%{user.full_name}%({month})%"
+
+    def _rows(cat: str):
+        rows = db.scalars(
+            select(Expense).where(
+                Expense.type == "expense",
+                Expense.category.ilike(cat),
+                Expense.note.ilike(name_pat),
+            ).order_by(Expense.created_at)
+        ).all()
+        return [{"date": e.created_at.isoformat() if e.created_at else None,
+                 "amount": e.amount, "note": e.note} for e in rows]
+
+    days = db.scalars(
+        select(Attendance).where(Attendance.user_id == user.id, Attendance.date.startswith(month))
+        .order_by(Attendance.date)
+    ).all()
+    return {
+        "report": item,
+        "payments": _rows("%ish haqi%"),
+        "bonuses": _rows("%mukofot%"),
+        "days": [{"date": a.date, "status": a.status, "check_in": a.check_in, "check_out": a.check_out,
+                  "worked_hours": a.worked_hours} for a in days],
+    }
+
+
+# ======================================================================================
+# Eshikdagi QR skaner: kirish / chiqish
+# ======================================================================================
+SCAN_WINDOW = timedelta(minutes=15)  # shu vaqt ichidagi teskari skan juftligi hisoblanmaydi
+SCAN_REPEAT = timedelta(seconds=20)  # skaner bitta kartani ikki marta o'qib yuborsa — bitta skan
+SCAN_TAG = "Skaner"
+BADGE_PREFIX = "NKX1-"
+_SCAN_ROLES = (roles.ADMIN, roles.HEAD, roles.CASHIER, roles.FOREMAN)
+
+
+def _is_scan_record(r: Attendance) -> bool:
+    return bool(r.note) and r.note.startswith(SCAN_TAG)
+
+
+def _day_bounds(date_str: str) -> tuple[datetime, datetime]:
+    d = datetime.strptime(date_str, "%Y-%m-%d")
+    return d, d + timedelta(days=1)
+
+
+def _rebuild_from_scans(db: Session, user_id: int, date_str: str, commit: bool = True) -> bool:
+    """Kunlik davomatni o'sha kunning bekor qilinmagan skanlaridan qayta hisoblaydi.
+    Kirish–chiqish oralig'lari qo'shiladi (tasdiqlangan tanaffus ishlagan vaqtga kirmaydi).
+    Ish vaqti tugagach ham ochiq qolgan kirish smena oxirida yopiladi."""
+    _load_shift_config(db)
+    start, end = _day_bounds(date_str)
+    scans = db.scalars(
+        select(AttendanceScan).where(
+            AttendanceScan.user_id == user_id, AttendanceScan.cancelled.is_(False),
+            AttendanceScan.scanned_at >= start, AttendanceScan.scanned_at < end,
+        ).order_by(AttendanceScan.scanned_at, AttendanceScan.id)
+    ).all()
+    rec = db.scalar(select(Attendance).where(Attendance.user_id == user_id, Attendance.date == date_str))
+
+    if not scans:
+        # Hamma skan bekor bo'lgan (kirib, 15 daqiqa ichida chiqib ketgan): skanerdan yozilgan kun o'chadi
+        if rec is not None and _is_scan_record(rec):
+            db.delete(rec)
+            if commit:
+                db.commit()
+            return True
+        return False
+
+    total = timedelta(0)
+    first_in = last_out = cur_in = None
+    for sc in scans:
+        if sc.kind == "in":
+            if cur_in is None:
+                cur_in = sc.scanned_at
+                first_in = first_in or sc.scanned_at
+        elif cur_in is not None:
+            total += sc.scanned_at - cur_in
+            last_out = sc.scanned_at
+            cur_in = None
+
+    note = f"{SCAN_TAG}: {len(scans)} ta skan"
+    if cur_in is not None:
+        end_h, end_m = [int(x) for x in _shift_config["end_time"].split(":")]
+        shift_end = datetime.combine(start.date(), dt_time(end_h, end_m))
+        now = get_server_now()
+        if _shift_config.get("auto_checkout", True) and (date_str < _today_str() or now >= shift_end):
+            close = max(shift_end, cur_in)
+            total += close - cur_in
+            last_out = close
+            note += f" · Avtomatik ketdi ({_shift_config['end_time']})"
+        else:
+            last_out = None  # hali ichkarida
+
+    hours = Decimal(str(round(total.total_seconds() / 3600.0, 2)))
+    status = "late" if _is_late(first_in) else "present"
+    if rec is None:
+        rec = Attendance(user_id=user_id, date=date_str)
+        db.add(rec)
+    elif not _is_scan_record(rec) and rec.status not in ("present", "late"):
+        status = rec.status  # admin "yarim kun" kabi holat qo'ygan bo'lsa saqlanadi
+    rec.check_in = first_in
+    rec.check_out = last_out
+    rec.worked_hours = hours
+    rec.status = status
+    rec.note = note
+    if commit:
+        db.commit()
+    return True
+
+
+def _badge_for(db: Session, user: User, renew: bool = False) -> StaffBadge:
+    b = db.get(StaffBadge, user.id)
+    if b is None or renew:
+        code = BADGE_PREFIX + secrets.token_urlsafe(12)
+        if b is None:
+            b = StaffBadge(user_id=user.id, code=code, created_at=get_server_now())
+            db.add(b)
+        else:
+            b.code = code
+            b.created_at = get_server_now()
+        db.commit()
+        db.refresh(b)
+    return b
+
+
+class ScanIn(BaseModel):
+    code: str
+    device: str | None = None
+
+
+@router.post("/scan")
+def scan(data: ScanIn, db: Session = Depends(get_db), actor: User = Depends(require_roles(*_SCAN_ROLES))):
+    """Eshikdagi skaner: toq skan — kirdi, juft — chiqdi. 15 daqiqa ichidagi teskari skan
+    oldingisi bilan birga bekor bo'ladi (narsa qolgan, boshqa ish bilan kirgan va h.k.)."""
+    code = (data.code or "").strip()
+    badge = db.scalar(select(StaffBadge).where(StaffBadge.code == code)) if code else None
+    if badge is None:
+        raise HTTPException(404, "QR karta tanilmadi")
+    # Bitta xodimning bir vaqtdagi skanlari navbat bilan yoziladi
+    user = db.get(User, badge.user_id, with_for_update=True)
+    if user is None or not user.is_active or user.is_archived:
+        raise HTTPException(404, "Bu karta egasi faol xodim emas")
+
+    now = get_server_now()
+    today = now.strftime("%Y-%m-%d")
+    last_any = db.scalar(select(AttendanceScan).where(AttendanceScan.user_id == user.id)
+                         .order_by(AttendanceScan.scanned_at.desc(), AttendanceScan.id.desc()).limit(1))
+    if last_any is not None and now - last_any.scanned_at < SCAN_REPEAT:
+        return _scan_out(user, last_any, "repeat", "Bu karta hozirgina skanerlangan")
+
+    day_start, _ = _day_bounds(today)
+    last = db.scalar(select(AttendanceScan).where(
+        AttendanceScan.user_id == user.id, AttendanceScan.cancelled.is_(False),
+        AttendanceScan.scanned_at >= day_start,
+    ).order_by(AttendanceScan.scanned_at.desc(), AttendanceScan.id.desc()).limit(1))
+    kind = "out" if (last is not None and last.kind == "in") else "in"
+    sc = AttendanceScan(user_id=user.id, scanned_at=now, kind=kind, device=(data.device or "")[:64] or None,
+                        created_by=actor.id)
+    result = "confirmed_later"
+    if last is not None and now - last.scanned_at < SCAN_WINDOW:
+        # Kirib 15 daqiqa ichida chiqdi yoki chiqib 15 daqiqa ichida qaytdi: ikkalasi hisobga olinmaydi
+        last.cancelled = True
+        sc.cancelled = True
+        result = "cancelled_pair"
+    db.add(sc)
+    db.flush()
+    _rebuild_from_scans(db, user.id, today, commit=False)
+    db.commit()
+    db.refresh(sc)
+    msg = {
+        ("in", "confirmed_later"): "Kirdi. 15 daqiqadan keyin tasdiqlanadi",
+        ("out", "confirmed_later"): "Chiqdi. 15 daqiqa ichida qaytmasa, chiqqan vaqtdan hisoblanadi",
+        ("in", "cancelled_pair"): "Qaytdi: 15 daqiqa ichida — chiqish hisobga olinmadi",
+        ("out", "cancelled_pair"): "Chiqdi: 15 daqiqa ichida — kirish hisobga olinmadi",
+    }[(kind, result)]
+    return _scan_out(user, sc, result, msg)
+
+
+def _scan_out(user: User, sc: AttendanceScan, result: str, message: str) -> dict:
+    return {"user_id": user.id, "full_name": user.full_name, "kind": sc.kind, "result": result,
+            "scanned_at": sc.scanned_at, "confirm_at": sc.scanned_at + SCAN_WINDOW,
+            "cancelled": sc.cancelled, "message": message}
+
+
+@router.get("/scans")
+def list_scans(date: str | None = None, db: Session = Depends(get_db),
+               _: User = Depends(require_roles(*_SCAN_ROLES))):
+    """Shu kungi skanlar (yangisi birinchi): kim, qachon, kirdi/chiqdi, bekor bo'lganmi, kutilyaptimi."""
+    date_str = date or _today_str()
+    try:
+        start, end = _day_bounds(date_str)
+    except ValueError:
+        raise HTTPException(400, "Sana YYYY-MM-DD ko'rinishida bo'lishi kerak")
+    now = get_server_now()
+    rows = db.scalars(select(AttendanceScan).where(
+        AttendanceScan.scanned_at >= start, AttendanceScan.scanned_at < end,
+    ).order_by(AttendanceScan.scanned_at.desc(), AttendanceScan.id.desc()).limit(500)).all()
+    names = {u.id: u.full_name for u in db.scalars(select(User).where(User.id.in_({r.user_id for r in rows})))} if rows else {}
+    return [{"id": r.id, "user_id": r.user_id, "full_name": names.get(r.user_id, ""), "kind": r.kind,
+             "scanned_at": r.scanned_at, "cancelled": r.cancelled,
+             "pending": (not r.cancelled) and now - r.scanned_at < SCAN_WINDOW} for r in rows]
+
+
+@router.get("/badge/{user_id}")
+def get_badge(user_id: int, db: Session = Depends(get_db), _: User = Depends(require_roles(roles.ADMIN))):
+    u = db.get(User, user_id)
+    if u is None or u.role == roles.ADMIN or u.role == roles.MASTER:
+        raise HTTPException(404, "Xodim topilmadi")
+    b = _badge_for(db, u)
+    return {"user_id": u.id, "full_name": u.full_name, "role": u.role, "code": b.code, "created_at": b.created_at}
+
+
+@router.post("/badge/{user_id}/renew")
+def renew_badge(user_id: int, db: Session = Depends(get_db), _: User = Depends(require_roles(roles.ADMIN))):
+    """Karta yo'qolsa: yangi kod beriladi, eski karta darhol ishlamay qoladi."""
+    u = db.get(User, user_id)
+    if u is None or u.role == roles.ADMIN or u.role == roles.MASTER:
+        raise HTTPException(404, "Xodim topilmadi")
+    b = _badge_for(db, u, renew=True)
+    return {"user_id": u.id, "full_name": u.full_name, "role": u.role, "code": b.code, "created_at": b.created_at}
 

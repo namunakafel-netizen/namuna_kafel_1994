@@ -1,0 +1,131 @@
+"""Eshikdagi QR skaner: toq skan — kirdi, juft — chiqdi; 15 daqiqa ichidagi teskari juftlik hisoblanmaydi;
+tasdiqlangan skan o'z vaqtidan hisoblanadi; tanaffus ishlagan soatga kirmaydi."""
+import os
+import tempfile
+import unittest
+from datetime import datetime, timedelta
+from decimal import Decimal
+from unittest import mock
+
+os.environ.setdefault("DATABASE_URL", "sqlite:///" + os.path.join(tempfile.mkdtemp(), "scan.db"))
+os.environ.setdefault("ADMIN_PASSWORD", "admin-test-123")
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app import models as m  # noqa: E402
+from app.database import Base, SessionLocal, engine  # noqa: E402
+from app.main import app  # noqa: E402
+from app.routers import attendance as att  # noqa: E402
+from app.security import hash_password  # noqa: E402
+
+DAY = "2026-11-10"
+
+
+def at(hm: str) -> datetime:
+    h, mi = (int(x) for x in hm.split(":"))
+    return datetime(2026, 11, 10, h, mi)
+
+
+class ScanTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        Base.metadata.create_all(engine)
+        with SessionLocal() as db:
+            for u, r in (("kadmin", "admin"), ("kkassa", "kassir"), ("kali", "ishchi"), ("kvali", "ishchi"),
+                         ("kgul", "ishchi"), ("kbek", "ishchi")):
+                db.add(m.User(username=u, full_name=u.upper(), role=r, password_hash=hash_password("p"),
+                              is_active=True, salary=Decimal(3000000)))
+            db.commit()
+            cls.ids = {u.username: u.id for u in db.query(m.User)}
+        cls.c = TestClient(app)
+
+        def login(u):
+            t = cls.c.post("/auth/login", json={"username": u, "password": "p"}).json()["access_token"]
+            return {"Authorization": f"Bearer {t}"}
+        cls.h, cls.k, cls.w = login("kadmin"), login("kkassa"), login("kali")
+        cls.c.post("/attendance/shift-config", headers=cls.h, json={
+            "start_time": "08:00", "end_time": "18:00", "grace_minutes": 10, "daily_hours": 8,
+            "auto_checkout": True})
+
+    def badge(self, user):
+        r = self.c.get(f"/attendance/badge/{self.ids[user]}", headers=self.h)
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()["code"]
+
+    def scan(self, user, hm, headers=None, code=None):
+        with mock.patch.object(att, "get_server_now", return_value=at(hm)):
+            return self.c.post("/attendance/scan", headers=headers or self.k,
+                               json={"code": code or self.badge(user), "device": "Eshik"})
+
+    def day(self, user):
+        with SessionLocal() as db:
+            return db.query(m.Attendance).filter_by(user_id=self.ids[user], date=DAY).one_or_none()
+
+    def test_1_in_out_and_short_break_not_counted(self):
+        r = self.scan("kali", "07:55").json()
+        self.assertEqual((r["kind"], r["result"]), ("in", "confirmed_later"))
+        # 12:00 chiqdi, 12:10 qaytdi: tanaffus hisoblanmaydi (ikkalasi bekor)
+        self.assertEqual(self.scan("kali", "12:00").json()["kind"], "out")
+        r = self.scan("kali", "12:10").json()
+        self.assertEqual((r["kind"], r["result"]), ("in", "cancelled_pair"))
+        self.assertEqual(self.scan("kali", "17:55").json()["kind"], "out")
+        d = self.day("kali")
+        self.assertEqual((d.check_in, d.check_out, d.status), (at("07:55"), at("17:55"), "present"))
+        self.assertEqual(d.worked_hours, Decimal("10.00"))
+
+    def test_2_enter_and_leave_within_15_min_is_ignored(self):
+        # 8:00 kirdi, 8:05 chiqib ketdi (narsa olib) -> hisoblanmaydi; 8:30 keldi -> kechikkan
+        self.scan("kvali", "08:00")
+        r = self.scan("kvali", "08:05").json()
+        self.assertEqual((r["kind"], r["result"]), ("out", "cancelled_pair"))
+        self.assertIsNone(self.day("kvali"))  # hech narsa yozilmaydi
+        self.assertEqual(self.scan("kvali", "08:30").json()["kind"], "in")
+        d = self.day("kvali")
+        self.assertEqual((d.check_in, d.status), (at("08:30"), "late"))
+
+    def test_3_confirmed_break_is_excluded_from_hours(self):
+        self.scan("kgul", "08:00")
+        self.scan("kgul", "13:00")  # chiqdi, 15 daqiqadan ko'p yo'q
+        self.scan("kgul", "14:00")  # qaytdi
+        self.scan("kgul", "18:00")
+        d = self.day("kgul")
+        self.assertEqual(d.worked_hours, Decimal("9.00"))  # 5 + 4 soat, 1 soat tanaffus kirmaydi
+        self.assertEqual((d.check_in, d.check_out), (at("08:00"), at("18:00")))
+
+    def test_4_double_read_is_one_scan_and_open_day_closes_at_shift_end(self):
+        code = self.badge("kbek")
+        self.scan("kbek", "08:00", code=code)
+        with mock.patch.object(att, "get_server_now", return_value=at("08:00") + timedelta(seconds=5)):
+            r = self.c.post("/attendance/scan", headers=self.k, json={"code": code}).json()
+        self.assertEqual(r["result"], "repeat")
+        with SessionLocal() as db:
+            self.assertEqual(db.query(m.AttendanceScan).filter_by(user_id=self.ids["kbek"]).count(), 1)
+        # chiqishni skanerlamay ketdi: ish vaqti tugagach 18:00 da yopiladi
+        with mock.patch.object(att, "get_server_now", return_value=at("19:00")):
+            self.c.get(f"/attendance?date={DAY}", headers=self.h)
+        d = self.day("kbek")
+        self.assertEqual((d.check_out, d.worked_hours), (at("18:00"), Decimal("10.00")))
+
+    def test_5_security(self):
+        code = self.badge("kali")
+        self.assertEqual(self.c.post("/attendance/scan", json={"code": code}).status_code, 401)
+        self.assertEqual(self.c.post("/attendance/scan", headers=self.w, json={"code": code}).status_code, 403)
+        self.assertEqual(self.c.post("/attendance/scan", headers=self.k, json={"code": "NKX1-yolgon"}).status_code, 404)
+        self.assertEqual(self.c.get(f"/attendance/badge/{self.ids['kali']}", headers=self.k).status_code, 403)
+        # karta yangilansa eskisi ishlamaydi
+        new = self.c.post(f"/attendance/badge/{self.ids['kali']}/renew", headers=self.h).json()["code"]
+        self.assertNotEqual(new, code)
+        self.assertEqual(self.c.post("/attendance/scan", headers=self.k, json={"code": code}).status_code, 404)
+        self.assertTrue(new.startswith("NKX1-") and len(new) >= 20)
+
+    def test_6_scans_list(self):
+        r = self.c.get(f"/attendance/scans?date={DAY}", headers=self.k)
+        self.assertEqual(r.status_code, 200)
+        rows = r.json()
+        self.assertTrue(any(x["cancelled"] for x in rows))
+        self.assertTrue(all(x["full_name"] for x in rows))
+        self.assertEqual(self.c.get(f"/attendance/scans?date={DAY}", headers=self.w).status_code, 403)
+
+
+if __name__ == "__main__":
+    unittest.main()
