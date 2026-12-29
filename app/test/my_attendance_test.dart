@@ -65,7 +65,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('my_entry_qr')), findsOneWidget);
       expect(find.textContaining('soniyadan keyin yangilanadi'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 31));
+      await tester.pump(const Duration(seconds: 16));
       expect(find.byKey(const ValueKey('my_entry_qr')), findsOneWidget);
       await tester.tap(find.byType(CloseButton));
       await tester.pumpAndSettle();

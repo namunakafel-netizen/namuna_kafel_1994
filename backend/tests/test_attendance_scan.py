@@ -32,7 +32,7 @@ class ScanTest(unittest.TestCase):
         Base.metadata.create_all(engine)
         with SessionLocal() as db:
             for u, r in (("kadmin", "admin"), ("kkassa", "kassir"), ("kali", "ishchi"), ("kvali", "ishchi"),
-                         ("kgul", "ishchi"), ("kbek", "ishchi"), ("koff", "ishchi"), ("ktel", "ishchi")):
+                         ("kgul", "ishchi"), ("kbek", "ishchi"), ("koff", "ishchi"), ("ktel", "ishchi"), ("kt15", "ishchi")):
                 db.add(m.User(username=u, full_name=u.upper(), role=r, password_hash=hash_password("p"),
                               is_active=True, salary=Decimal(3000000)))
             db.commit()
@@ -203,6 +203,31 @@ class ScanTest(unittest.TestCase):
             fake = self.c.post("/attendance/scan", headers=self.k,
                                json={"code": f"NKX3-{uid}-{step + 1}-{'0' * 24}", "scanned_at": when.isoformat()})
             self.assertEqual(fake.status_code, 404)
+
+    def test_10_phone_code_every_15_seconds(self):
+        import hashlib
+        import hmac as _h
+        t = self.c.post("/auth/login", json={"username": "kt15", "password": "p"}).json()["access_token"]
+        j = self.c.get("/attendance/my-qr-key", headers={"Authorization": f"Bearer {t}"}).json()
+        self.assertEqual(j["step"], 15)
+        key, uid = j["key"], self.ids["kt15"]
+        when = datetime(2026, 11, 10, 10, 0, tzinfo=att.UZB_TZ)
+        st = int(when.timestamp()) // 15
+
+        def nkx4(step):
+            sig = _h.new(key.encode(), f"{uid}:{step}:15".encode(), hashlib.sha256).hexdigest()[:24]
+            return f"NKX4-{uid}-{step}-{sig}"
+
+        def post(code, minutes=0):
+            with mock.patch.object(att, "get_server_now", return_value=at("10:30")):
+                return self.c.post("/attendance/scan", headers=self.k, json={
+                    "code": code, "scanned_at": (when + timedelta(minutes=minutes)).isoformat()})
+        self.assertEqual(post(nkx4(st)).status_code, 200)
+        self.assertEqual(post(nkx4(st), 1).status_code, 409)       # bir martalik
+        self.assertEqual(post(nkx4(st - 9), 2).status_code, 410)   # 2 daqiqadan eski (9 x 15 s)
+        # Eski 30 soniyalik kod imzosini NKX4 deb ko'rsatib bo'lmaydi
+        old_sig = _h.new(key.encode(), f"{uid}:{st}".encode(), hashlib.sha256).hexdigest()[:24]
+        self.assertEqual(post(f"NKX4-{uid}-{st}-{old_sig}", 3).status_code, 404)
 
 
 if __name__ == "__main__":

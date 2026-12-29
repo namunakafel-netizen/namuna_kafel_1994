@@ -4,11 +4,11 @@ import '../data/local_storage_service.dart';
 import 'local_crypto.dart';
 
 /// Xodim telefonidagi kirish QR kodi — internetsiz ham ishlaydi.
-/// Telefon serverdan bir marta kalit oladi (shifrlangan holda saqlanadi), keyin har 30 soniyada
-/// kodni o'zi hosil qiladi: NKX3-{id}-{qadam}-{HMAC-SHA256(kalit, "id:qadam")[:24]}, qadam = epoch // 30.
+/// Telefon serverdan bir marta kalit oladi (shifrlangan holda saqlanadi), keyin har 15 soniyada
+/// kodni o'zi hosil qiladi: NKX4-{id}-{qadam}-{HMAC-SHA256(kalit, "id:qadam:15")[:24]}, qadam = epoch // 15.
 /// Server xuddi shunday hisoblab tekshiradi; har bir kod faqat bir marta ishlaydi.
 class EntryQr {
-  static const int step = 30;
+  static const int step = 15;
   static String _prefKey(int userId) => 'entry_qr_key_v1_$userId';
 
   static int stepOf(DateTime t) => (t.toUtc().millisecondsSinceEpoch ~/ 1000) ~/ step;
@@ -17,9 +17,9 @@ class EntryQr {
 
   static String code({required int userId, required String key, required DateTime at}) {
     final st = stepOf(at);
-    final mac = LocalCrypto.hmacSha256(utf8.encode(key), utf8.encode('$userId:$st'));
+    final mac = LocalCrypto.hmacSha256(utf8.encode(key), utf8.encode('$userId:$st:$step'));
     final hex = mac.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-    return 'NKX3-$userId-$st-${hex.substring(0, 24)}';
+    return 'NKX4-$userId-$st-${hex.substring(0, 24)}';
   }
 
   static String? cachedKey(int userId) {

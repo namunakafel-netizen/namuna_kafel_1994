@@ -843,10 +843,12 @@ class ScanIn(BaseModel):
 
 
 PHONE_PREFIX = "NKX2-"   # server bergan bir martalik kod (internet bilan)
-OFFLINE_PREFIX = "NKX3-"  # telefonning o'zi hosil qilgan kod (internetsiz ham)
-PHONE_QR_TTL = 60  # soniya: telefondagi QR shuncha vaqt yaroqli, ilova har 30 soniyada yangilaydi
-OFFLINE_STEP = 30  # telefon kodi har 30 soniyada almashadi
-OFFLINE_SKEW = 4   # telefon soati farqi uchun ± qadamlar (±2 daqiqa)
+OFFLINE_PREFIX = "NKX3-"  # telefonning o'zi hosil qilgan kod, har 30 soniyada (0.1.6 gacha bo'lgan ilovalar)
+OFFLINE_PREFIX_15 = "NKX4-"  # telefonning o'zi hosil qilgan kod, har 15 soniyada (0.1.7 dan)
+PHONE_QR_TTL = 60  # soniya: server bergan NKX2 kod shuncha vaqt yaroqli
+OFFLINE_STEP = 30
+OFFLINE_STEP_15 = 15
+OFFLINE_SKEW_SECONDS = 120  # telefon soati farqi uchun ±2 daqiqa
 MAX_OFFLINE_AGE = timedelta(days=7)
 
 
@@ -861,8 +863,10 @@ def _phone_key(user_id: int, badge_code: str) -> str:
     return hmac.new(settings.secret_key.encode(), msg, hashlib.sha256).hexdigest()
 
 
-def _offline_sig(key_hex: str, user_id: int, step: int) -> str:
-    return hmac.new(key_hex.encode(), f"{user_id}:{step}".encode(), hashlib.sha256).hexdigest()[:24]
+def _offline_sig(key_hex: str, user_id: int, step: int, step_len: int = OFFLINE_STEP) -> str:
+    # 30 soniyalik (eski) kod: "id:qadam"; 15 soniyalik: "id:qadam:15" — biri ikkinchisiga aylantirilmaydi
+    msg = f"{user_id}:{step}" if step_len == OFFLINE_STEP else f"{user_id}:{step}:{step_len}"
+    return hmac.new(key_hex.encode(), msg.encode(), hashlib.sha256).hexdigest()[:24]
 
 
 @router.get("/my-qr")
@@ -880,11 +884,12 @@ def my_qr(db: Session = Depends(get_db), user: User = Depends(get_current_user))
 @router.get("/my-qr-key")
 def my_qr_key(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Telefon internetsiz ham kirish kodini o'zi hosil qilishi uchun kalit (faqat o'ziga).
-    Kod: NKX3-{id}-{qadam}-{HMAC(kalit, "id:qadam")[:24]}, qadam = epoch // 30."""
+    Kod: NKX4-{id}-{qadam}-{HMAC(kalit, "id:qadam:15")[:24]}, qadam = epoch // 15 (har 15 soniyada).
+    Eski ilovalarning NKX3 (30 soniya, "id:qadam") kodlari ham qabul qilinadi."""
     if user.role in (roles.ADMIN, roles.MASTER):
         raise HTTPException(404, "Xo'jayin uchun kirish kartasi yo'q")
     b = _badge_for(db, user)
-    return {"user_id": user.id, "key": _phone_key(user.id, b.code), "step": OFFLINE_STEP}
+    return {"user_id": user.id, "key": _phone_key(user.id, b.code), "step": OFFLINE_STEP_15}
 
 
 def _badge_from_phone_code(db: Session, code: str, at_epoch: int) -> tuple[StaffBadge, str]:
@@ -901,16 +906,17 @@ def _badge_from_phone_code(db: Session, code: str, at_epoch: int) -> tuple[Staff
     return b, sig
 
 
-def _badge_from_offline_code(db: Session, code: str, at_epoch: int) -> tuple[StaffBadge, str]:
+def _badge_from_offline_code(db: Session, code: str, at_epoch: int,
+                             prefix: str, step_len: int) -> tuple[StaffBadge, str]:
     try:
-        uid_s, step_s, sig = code[len(OFFLINE_PREFIX):].split("-", 2)
+        uid_s, step_s, sig = code[len(prefix):].split("-", 2)
         uid, step = int(uid_s), int(step_s)
     except ValueError:
         raise HTTPException(404, "QR karta tanilmadi")
     b = db.get(StaffBadge, uid)
-    if b is None or not hmac.compare_digest(sig, _offline_sig(_phone_key(uid, b.code), uid, step)):
+    if b is None or not hmac.compare_digest(sig, _offline_sig(_phone_key(uid, b.code), uid, step, step_len)):
         raise HTTPException(404, "QR karta tanilmadi")
-    if abs(step - at_epoch // OFFLINE_STEP) > OFFLINE_SKEW:
+    if abs(step - at_epoch // step_len) > OFFLINE_SKEW_SECONDS // step_len:
         raise HTTPException(410, "QR kod eskirgan: telefon soatini tekshiring va yangi kodni ko'rsating")
     return b, sig
 
@@ -954,8 +960,10 @@ def scan(data: ScanIn, db: Session = Depends(get_db), actor: User = Depends(requ
 
     code = (data.code or "").strip()
     sig: str | None = None
-    if code.startswith(OFFLINE_PREFIX):
-        badge, sig = _badge_from_offline_code(db, code, at_epoch)
+    if code.startswith(OFFLINE_PREFIX_15):
+        badge, sig = _badge_from_offline_code(db, code, at_epoch, OFFLINE_PREFIX_15, OFFLINE_STEP_15)
+    elif code.startswith(OFFLINE_PREFIX):
+        badge, sig = _badge_from_offline_code(db, code, at_epoch, OFFLINE_PREFIX, OFFLINE_STEP)
     elif code.startswith(PHONE_PREFIX):
         badge, sig = _badge_from_phone_code(db, code, at_epoch)
     else:
