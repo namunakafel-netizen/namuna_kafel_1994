@@ -803,6 +803,13 @@ class ApiAttendanceRepository implements AttendanceRepository {
   }
 
   @override
+  Future<MySalary> mySalary({required String month, required int userId}) async {
+    final j = await _api.get('/attendance/my-salary', query: {'month': month})
+        as Map<String, dynamic>;
+    return MySalary.fromJson(j);
+  }
+
+  @override
   Future<void> paySalary(int userId, String month, double amount) async {
     await _api.post('/attendance/pay-salary', body: {
       'user_id': userId,

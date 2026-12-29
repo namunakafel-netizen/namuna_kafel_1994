@@ -1,6 +1,6 @@
 {
  "schema_version": 2,
- "generated_at": "2026-12-26T19:47:11+00:00",
+ "generated_at": "2026-12-29T13:31:22+00:00",
  "server_version": "4.0.2-audit",
  "roles": [
   {
@@ -788,7 +788,8 @@
     "GET /attendance/shift-config",
     "POST /attendance/shift-config",
     "POST /attendance/pay-salary",
-    "GET /attendance/salary-report"
+    "GET /attendance/salary-report",
+    "GET /attendance/my-salary"
    ]
   },
   {
@@ -2080,6 +2081,16 @@
      "boshliq",
      "master"
     ]
+   }
+  },
+  {
+   "module": "attendance",
+   "method": "GET",
+   "path": "/attendance/my-salary",
+   "summary": "Xodim kabineti: faqat O'ZINING shu oydagi davomati, ishlab topgani, ish orasida olgan pullari",
+   "access": {
+    "level": "login",
+    "roles": []
    }
   },
   {
@@ -6793,11 +6804,11 @@
   }
  ],
  "stats": {
-  "api": 168,
+  "api": 169,
   "tables": 35,
   "modules": 17,
   "domains": 12
  },
- "fingerprint": "deebc1df350278e2",
+ "fingerprint": "71851ce3e83ff77f",
  "unverified": []
 }

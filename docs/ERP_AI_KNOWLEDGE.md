@@ -140,7 +140,7 @@ Manba: `backend/app/services/namuna_ai.py`, `backend/app/routers/ai.py`.
 
 <!-- AVTOMATIK QISM: BOSHI -->
 
-_Koddan avtomatik yig'ildi: 2026-12-26T19:47:11+00:00 (server versiyasi 4.0.2-audit). Qo'lda tahrirlamang — `python scripts/build_ai_knowledge.py` qayta yozadi._
+_Koddan avtomatik yig'ildi: 2026-12-29T13:31:22+00:00 (server versiyasi 4.0.2-audit). Qo'lda tahrirlamang — `python scripts/build_ai_knowledge.py` qayta yozadi._
 
 ### Modullar (17 ta)
 
@@ -316,7 +316,7 @@ Xodim qo'shish/tahrirlash/arxivlash, login va parol, smena; davomat (kelish/keti
 
 - **Menyu ruxsat kaliti:** `users`
 - **Ekranlar:** `app/lib/ui/users_screen.dart`, `app/lib/ui/archived_users_screen.dart`
-- **Server routerlari:** users, attendance (18 ta yo'l)
+- **Server routerlari:** users, attendance (19 ta yo'l)
 - **Jadvallar:** users, attendance, expenses
 - **Bog'liq bo'limlar:** Moliya, Ishlab chiqarish (sex)
 - Maosh to'langanda «Ish haqi / Avans» chiqimi yoziladi.
@@ -558,7 +558,7 @@ Ma'lumot: app_settings, ai_user_prefs. Manba: `backend/app/routers/settings.py, 
 - **Xarajat keskin oshishi:** tur bo'yicha oxirgi 30 kun vs oldingi 30 kun: +50% va kamida 100 000 so'm — ogohlantirish, +100% — jiddiy
 - **Haftalik:** «haftalik» = oxirgi 7 kun (Asosiy oyna kabi); «shu hafta» = dushanbadan bugungacha
 
-### API yo'llari (168 ta)
+### API yo'llari (169 ta)
 
 
 **auth**
@@ -693,6 +693,7 @@ Ma'lumot: app_settings, ai_user_prefs. Manba: `backend/app/routers/settings.py, 
 | POST | `/attendance/shift-config` | admin, master | Ish vaqti va davomat qoidalarini sozlash (faqat admin). |
 | POST | `/attendance/pay-salary` | admin, kassir, master | Xodimga maosh to'langanini belgilash va chiqimga yozish. |
 | GET | `/attendance/salary-report` | admin, boshliq, master |  |
+| GET | `/attendance/my-salary` | har qanday kirgan xodim | Xodim kabineti: faqat O'ZINING shu oydagi davomati, ishlab topgani, ish orasida olgan pullari |
 
 **deliveries**
 

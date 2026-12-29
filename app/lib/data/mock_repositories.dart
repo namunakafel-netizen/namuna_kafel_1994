@@ -2080,6 +2080,22 @@ class MockAttendanceRepository implements AttendanceRepository {
   }
 
   @override
+  Future<MySalary> mySalary({required String month, required int userId}) async {
+    final all = await getSalaryReport(month: month);
+    final r = all.firstWhere((e) => e.userId == userId,
+        orElse: () => SalaryReportItem(
+            userId: userId, fullName: '', role: 'ishchi', baseSalary: 0,
+            calculatedSalary: 0, netSalary: 0));
+    final days = (await list(month: month)).where((a) => a.userId == userId).toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
+    return MySalary(
+      report: r,
+      payments: r.paidAmount > 0 ? [SalaryMoveItem(amount: r.paidAmount, note: 'Ish haqi / Avans')] : const [],
+      days: days,
+    );
+  }
+
+  @override
   Future<void> paySalary(int userId, String month, double amount) async {
     final key = '${userId}_$month';
     _s.paidSalaries[key] = (_s.paidSalaries[key] ?? 0.0) + amount;

@@ -528,19 +528,28 @@ def get_salary_report(
     db: Session = Depends(get_db),
     _: User = Depends(require_roles(roles.ADMIN, roles.HEAD)),
 ):
-    try:
-        year, mon = (int(x) for x in month.split("-"))
-        total_working_days = calendar.monthrange(year, mon)[1]
-    except (ValueError, calendar.IllegalMonthError):
-        raise HTTPException(400, "Oy YYYY-MM ko'rinishida bo'lishi kerak")
     # Xo'jayinga (admin) oylik to'lanmaydi - ro'yxatdan chiqariladi!
     users = db.scalars(
         select(User).where(User.is_active == True, User.role != roles.ADMIN).order_by(User.id)
     ).all()
+    return _salary_report(db, month, users)
 
+
+def _month_days(month: str) -> int:
+    try:
+        year, mon = (int(x) for x in month.split("-"))
+        return calendar.monthrange(year, mon)[1]
+    except (ValueError, calendar.IllegalMonthError):
+        raise HTTPException(400, "Oy YYYY-MM ko'rinishida bo'lishi kerak")
+
+
+def _salary_report(db: Session, month: str, users) -> list[SalaryReportItem]:
+    """Berilgan xodimlar uchun oylik hisobi (admin hisoboti va xodimning o'z kabineti bir xil hisoblaydi)."""
+    total_working_days = _month_days(month)
+    ids = [u.id for u in users]
     attendances = db.scalars(
-        select(Attendance).where(Attendance.date.startswith(month))
-    ).all()
+        select(Attendance).where(Attendance.date.startswith(month), Attendance.user_id.in_(ids))
+    ).all() if ids else []
     _load_shift_config(db)
     _fix_stale_late(db, attendances)
     _apply_auto_checkout(db, attendances)
@@ -678,4 +687,40 @@ def get_salary_report(
         )
 
     return report
+
+
+@router.get("/my-salary")
+def my_salary(
+    month: str = Query(..., description="YYYY-MM formati"),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Xodim kabineti: faqat O'ZINING shu oydagi davomati, ishlab topgani, ish orasida olgan pullari
+    (avans/oylik) va oy oxirida qoladigan puli. Boshqa xodimning ma'lumoti hech qachon qaytmaydi."""
+    _month_days(month)
+    item = _salary_report(db, month, [user])[0]
+    name_pat = f"%{user.full_name}%({month})%"
+
+    def _rows(cat: str):
+        rows = db.scalars(
+            select(Expense).where(
+                Expense.type == "expense",
+                Expense.category.ilike(cat),
+                Expense.note.ilike(name_pat),
+            ).order_by(Expense.created_at)
+        ).all()
+        return [{"date": e.created_at.isoformat() if e.created_at else None,
+                 "amount": e.amount, "note": e.note} for e in rows]
+
+    days = db.scalars(
+        select(Attendance).where(Attendance.user_id == user.id, Attendance.date.startswith(month))
+        .order_by(Attendance.date)
+    ).all()
+    return {
+        "report": item,
+        "payments": _rows("%ish haqi%"),
+        "bonuses": _rows("%mukofot%"),
+        "days": [{"date": a.date, "status": a.status, "check_in": a.check_in, "check_out": a.check_out,
+                  "worked_hours": a.worked_hours} for a in days],
+    }
 

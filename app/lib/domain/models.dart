@@ -218,6 +218,48 @@ class AttendanceRecord {
       );
 }
 
+/// Xodim kabineti: shu oydagi o'z davomati, ishlab topgani, ish orasida olgan pullari va qoldig'i.
+class MySalary {
+  final SalaryReportItem report;
+  final List<SalaryMoveItem> payments; // avans / oylik sifatida olingan pullar
+  final List<SalaryMoveItem> bonuses; // mukofotlar
+  final List<AttendanceRecord> days;
+
+  const MySalary({
+    required this.report,
+    this.payments = const [],
+    this.bonuses = const [],
+    this.days = const [],
+  });
+
+  factory MySalary.fromJson(Map<String, dynamic> j) {
+    List<SalaryMoveItem> moves(dynamic v) => (v as List? ?? const [])
+        .map((e) => SalaryMoveItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+    return MySalary(
+      report: SalaryReportItem.fromJson(j['report'] as Map<String, dynamic>),
+      payments: moves(j['payments']),
+      bonuses: moves(j['bonuses']),
+      days: (j['days'] as List? ?? const [])
+          .map((e) => AttendanceRecord.fromJson(e as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+}
+
+class SalaryMoveItem {
+  final DateTime? date;
+  final double amount;
+  final String? note;
+  const SalaryMoveItem({this.date, required this.amount, this.note});
+
+  factory SalaryMoveItem.fromJson(Map<String, dynamic> j) => SalaryMoveItem(
+        date: parseDate(j['date']),
+        amount: parseNum(j['amount']),
+        note: j['note']?.toString(),
+      );
+}
+
 class SalaryReportItem {
   final int userId;
   final String fullName;

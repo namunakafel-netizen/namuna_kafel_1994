@@ -173,6 +173,8 @@ abstract class AttendanceRepository {
   Future<List<SalaryReportItem>> getSalaryReport(
       {required String month, int totalWorkingDays = 26});
   Future<void> paySalary(int userId, String month, double amount);
+  /// Kirgan xodimning o'zi uchun (server tokendan aniqlaydi; [userId] faqat sinov rejimida ishlatiladi)
+  Future<MySalary> mySalary({required String month, required int userId});
   Future<void> addBonus(int userId, String month, double amount,
       {String? reason});
   Future<Map<String, dynamic>> getShiftConfig();

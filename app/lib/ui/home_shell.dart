@@ -30,6 +30,7 @@ import 'dashboard_screen.dart';
 import 'debts_screen.dart';
 import 'deliveries_screen.dart';
 import 'finance_screen.dart';
+import 'my_attendance_screen.dart';
 import 'namuna_ai_screen.dart';
 import '../data/app_updater.dart';
 import 'orders_screen.dart';
@@ -211,6 +212,17 @@ List<_Dest> _destinationsFor(Role role,
 
   if (list.isEmpty) {
     list.add(role == Role.ishchi ? prod : pos);
+  }
+  // Har bir xodim kabinetida (GENERAL qismida): o'z davomati, ishlab topgani, olgan pullari va qoldig'i.
+  // Xo'jayinga (admin) oylik yuritilmaydi.
+  if (role != Role.admin && currentUser != null) {
+    list.add(_Dest(
+      'Davomat',
+      Icons.event_available_rounded,
+      () => MyAttendanceScreen(user: currentUser),
+      isGeneral: true,
+      actionLabel: '',
+    ));
   }
   return list;
 }
