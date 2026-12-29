@@ -133,4 +133,42 @@ void main() {
     final bonus = txs.firstWhere((t) => t.category == 'Mukofot / Bonus' && t.amount == 300000);
     expect(bonus.note, startsWith('Mukofot: ${target.fullName} ('));
   });
+
+  testWidgets('Oylik to‘lash: bir marta to‘lov bir marta yoziladi (ikki baravar emas)', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1100);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final store = MockStore();
+    final repos = AppRepositories(
+      auth: MockAuthRepository(store), products: MockProductRepository(store),
+      sales: MockSalesRepository(store), finance: MockFinanceRepository(store),
+      production: MockProductionRepository(store), users: MockUserRepository(store),
+      stock: MockStockRepository(store), notifications: MockNotificationRepository(store),
+      customers: MockCustomerRepository(store), attendance: MockAttendanceRepository(store),
+      deliveries: MockDeliveryRepository(store),
+    );
+    final worker = (await repos.users.list()).firstWhere((u) => u.role == Role.ishchi);
+    final now = DateTime.now();
+    final month = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+    final before = (await repos.finance.listTransactions()).length;
+    await tester.pumpWidget(Provider<AppRepositories>.value(
+      value: repos,
+      child: MaterialApp(home: Builder(builder: (ctx) => Scaffold(
+          body: Center(child: TextButton(
+              onPressed: () => FinanceTransactionDialog.show(ctx,
+                  initialCategory: 'Ish haqi / Avans', initialType: 'expense',
+                  initialUserId: worker.id, initialAmount: 400000),
+              child: const Text('och')))))),
+    ));
+    await tester.tap(find.text('och'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kiritish'));
+    await tester.pumpAndSettle();
+
+    final txs = await repos.finance.listTransactions();
+    expect(txs.length, before + 1);
+    expect(store.paidSalaries.values.fold(0.0, (a, b) => a + b), 0); // alohida «oylik to'landi» yozuvi yo'q
+    final me = await repos.attendance.mySalary(month: month, userId: worker.id);
+    expect(me.report.paidAmount, 400000);
+  });
 }

@@ -23,6 +23,9 @@ const _uzMonths = [
   'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr',
 ];
 
+/// Xodim olgan pul (avans/oylik): qizil va minus bilan ko'rsatiladi
+const _paidRed = Color(0xFFEF4444);
+
 class _MyAttendanceScreenState extends State<MyAttendanceScreen> {
   late DateTime _month;
   MySalary? _data;
@@ -202,9 +205,10 @@ class _MyAttendanceScreenState extends State<MyAttendanceScreen> {
       _Kpi(
         key: const ValueKey('kpi_paid'),
         icon: Icons.payments_rounded,
-        color: const Color(0xFFF59E0B),
+        color: _paidRed,
         title: 'Ish orasida olgan puli',
-        value: money(r.paidAmount),
+        value: r.paidAmount > 0 ? '− ${money(r.paidAmount)}' : money(0),
+        valueColor: r.paidAmount > 0 ? _paidRed : null,
         sub: d.payments.isEmpty ? 'Hali pul olinmagan' : '${d.payments.length} marta olingan',
       ),
       _Kpi(
@@ -244,7 +248,7 @@ class _MyAttendanceScreenState extends State<MyAttendanceScreen> {
             const Divider(height: 18),
             _line(context, 'Jami ishlab topgani', money(earned), bold: true),
             _line(context, 'Ish orasida olgani', '− ${money(r.paidAmount)}',
-                color: const Color(0xFFF59E0B)),
+                color: _paidRed),
             const Divider(height: 18),
             _line(context, _isCurrentMonth ? 'Oy oxirida oladigani' : 'Qolgan puli',
                 money(r.remainingSalary), bold: true, color: const Color(0xFF8B5CF6)),
@@ -259,7 +263,7 @@ class _MyAttendanceScreenState extends State<MyAttendanceScreen> {
         d.payments.isEmpty && d.bonuses.isEmpty
             ? _empty(context, 'Bu oyda hali pul olinmagan')
             : Column(children: [
-                for (final p in d.payments) _move(context, p, 'Avans / oylik', const Color(0xFFF59E0B)),
+                for (final p in d.payments) _move(context, p, 'Avans / oylik', _paidRed, minus: true),
                 for (final b in d.bonuses) _move(context, b, 'Mukofot', const Color(0xFF10B981)),
               ]),
       ),
@@ -332,7 +336,7 @@ class _MyAttendanceScreenState extends State<MyAttendanceScreen> {
   String _time(DateTime? d) =>
       d == null ? '—' : '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
-  Widget _move(BuildContext context, SalaryMoveItem m, String kind, Color color) {
+  Widget _move(BuildContext context, SalaryMoveItem m, String kind, Color color, {bool minus = false}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
@@ -354,7 +358,8 @@ class _MyAttendanceScreenState extends State<MyAttendanceScreen> {
               ],
             ),
           ),
-          Text(money(m.amount), style: TextStyle(fontWeight: FontWeight.w800, color: color)),
+          Text(minus ? '− ${money(m.amount)}' : '+ ${money(m.amount)}',
+              style: TextStyle(fontWeight: FontWeight.w800, color: color)),
         ],
       ),
     );
@@ -406,6 +411,7 @@ class _Kpi extends StatelessWidget {
   final String value;
   final String? sub;
   final bool highlight;
+  final Color? valueColor;
 
   const _Kpi({
     super.key,
@@ -415,6 +421,7 @@ class _Kpi extends StatelessWidget {
     required this.value,
     this.sub,
     this.highlight = false,
+    this.valueColor,
   });
 
   @override
@@ -453,7 +460,7 @@ class _Kpi extends StatelessWidget {
                 style: TextStyle(
                     fontSize: 19,
                     fontWeight: FontWeight.w900,
-                    color: highlight ? color : context.inkColor)),
+                    color: valueColor ?? (highlight ? color : context.inkColor))),
           ),
           if (sub != null) ...[
             const SizedBox(height: 4),

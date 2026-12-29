@@ -3924,13 +3924,9 @@ class _FinanceTransactionDialogState extends State<FinanceTransactionDialog> {
               date: _date,
             ),
           );
-
-          // Oylik to'langandan keyin to'langan deb belgilash
-          try {
-            final mStr =
-                '${_date.year}-${_date.month.toString().padLeft(2, '0')}';
-            await repos.attendance.paySalary(user.id, mStr, empAmount);
-          } catch (_) {}
+          // Diqqat: bu yerda paySalary chaqirilmaydi — u serverda yana bitta chiqim yozardi va
+          // to'lov ikki marta hisoblanardi. «Ish haqi / Avans: Ism (oy)» izohli chiqimning o'zi
+          // oylik hisobotida «olgan puli» sifatida olinadi.
         }
 
         if (mounted) {
