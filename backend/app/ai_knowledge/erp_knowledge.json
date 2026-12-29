@@ -1,6 +1,6 @@
 {
  "schema_version": 2,
- "generated_at": "2026-12-29T13:31:22+00:00",
+ "generated_at": "2026-12-29T15:33:00+00:00",
  "server_version": "4.0.2-audit",
  "roles": [
   {
@@ -789,7 +789,11 @@
     "POST /attendance/shift-config",
     "POST /attendance/pay-salary",
     "GET /attendance/salary-report",
-    "GET /attendance/my-salary"
+    "GET /attendance/my-salary",
+    "POST /attendance/scan",
+    "GET /attendance/scans",
+    "GET /attendance/badge/{user_id}",
+    "POST /attendance/badge/{user_id}/renew"
    ]
   },
   {
@@ -2091,6 +2095,64 @@
    "access": {
     "level": "login",
     "roles": []
+   }
+  },
+  {
+   "module": "attendance",
+   "method": "POST",
+   "path": "/attendance/scan",
+   "summary": "Eshikdagi skaner: toq skan — kirdi, juft — chiqdi. 15 daqiqa ichidagi teskari skan",
+   "access": {
+    "level": "roles",
+    "roles": [
+     "admin",
+     "boshliq",
+     "ish_boshqaruvchi",
+     "kassir",
+     "master"
+    ]
+   }
+  },
+  {
+   "module": "attendance",
+   "method": "GET",
+   "path": "/attendance/scans",
+   "summary": "Shu kungi skanlar (yangisi birinchi): kim, qachon, kirdi/chiqdi, bekor bo'lganmi, kutilyaptimi.",
+   "access": {
+    "level": "roles",
+    "roles": [
+     "admin",
+     "boshliq",
+     "ish_boshqaruvchi",
+     "kassir",
+     "master"
+    ]
+   }
+  },
+  {
+   "module": "attendance",
+   "method": "GET",
+   "path": "/attendance/badge/{user_id}",
+   "summary": "",
+   "access": {
+    "level": "roles",
+    "roles": [
+     "admin",
+     "master"
+    ]
+   }
+  },
+  {
+   "module": "attendance",
+   "method": "POST",
+   "path": "/attendance/badge/{user_id}/renew",
+   "summary": "Karta yo'qolsa: yangi kod beriladi, eski karta darhol ishlamay qoladi.",
+   "access": {
+    "level": "roles",
+    "roles": [
+     "admin",
+     "master"
+    ]
    }
   },
   {
@@ -3427,6 +3489,90 @@
      "name": "created_at",
      "type": "DATETIME",
      "nullable": false,
+     "primary_key": false,
+     "fk": []
+    }
+   ]
+  },
+  {
+   "name": "staff_badges",
+   "columns": [
+    {
+     "name": "user_id",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": true,
+     "fk": [
+      "users.id"
+     ]
+    },
+    {
+     "name": "code",
+     "type": "VARCHAR(64)",
+     "nullable": false,
+     "primary_key": false,
+     "fk": []
+    },
+    {
+     "name": "created_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "primary_key": false,
+     "fk": []
+    }
+   ]
+  },
+  {
+   "name": "attendance_scans",
+   "columns": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": true,
+     "fk": []
+    },
+    {
+     "name": "user_id",
+     "type": "INTEGER",
+     "nullable": false,
+     "primary_key": false,
+     "fk": [
+      "users.id"
+     ]
+    },
+    {
+     "name": "scanned_at",
+     "type": "DATETIME",
+     "nullable": false,
+     "primary_key": false,
+     "fk": []
+    },
+    {
+     "name": "kind",
+     "type": "VARCHAR(8)",
+     "nullable": false,
+     "primary_key": false,
+     "fk": []
+    },
+    {
+     "name": "cancelled",
+     "type": "BOOLEAN",
+     "nullable": false,
+     "primary_key": false,
+     "fk": []
+    },
+    {
+     "name": "device",
+     "type": "VARCHAR(64)",
+     "nullable": true,
+     "primary_key": false,
+     "fk": []
+    },
+    {
+     "name": "created_by",
+     "type": "INTEGER",
+     "nullable": true,
      "primary_key": false,
      "fk": []
     }
@@ -6804,11 +6950,11 @@
   }
  ],
  "stats": {
-  "api": 169,
-  "tables": 35,
+  "api": 173,
+  "tables": 37,
   "modules": 17,
   "domains": 12
  },
- "fingerprint": "71851ce3e83ff77f",
+ "fingerprint": "dfe381e8885b9974",
  "unverified": []
 }

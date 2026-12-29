@@ -175,6 +175,11 @@ abstract class AttendanceRepository {
   Future<void> paySalary(int userId, String month, double amount);
   /// Kirgan xodimning o'zi uchun (server tokendan aniqlaydi; [userId] faqat sinov rejimida ishlatiladi)
   Future<MySalary> mySalary({required String month, required int userId});
+  /// Eshikdagi QR skaner: karta kodi yuboriladi, server kirdi/chiqdi ekanini o'zi aniqlaydi
+  Future<ScanResult> scan(String code, {String? device});
+  Future<List<ScanRow>> scans({String? date});
+  Future<StaffBadgeInfo> badge(int userId);
+  Future<StaffBadgeInfo> renewBadge(int userId);
   Future<void> addBonus(int userId, String month, double amount,
       {String? reason});
   Future<Map<String, dynamic>> getShiftConfig();

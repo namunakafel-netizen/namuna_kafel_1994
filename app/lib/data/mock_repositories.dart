@@ -2079,6 +2079,55 @@ class MockAttendanceRepository implements AttendanceRepository {
     return reportItems;
   }
 
+  final Map<int, String> _badges = {};
+  final List<ScanRow> _scans = [];
+
+  @override
+  Future<StaffBadgeInfo> badge(int userId) async {
+    final u = _s.users.values.map((e) => e.user).where((x) => x.id == userId).firstOrNull;
+    if (u == null) throw ApiException('Xodim topilmadi', 404);
+    final code = _badges.putIfAbsent(userId, () => 'NKX1-mock$userId');
+    return StaffBadgeInfo(userId: userId, fullName: u.fullName, role: u.role.code, code: code);
+  }
+
+  @override
+  Future<StaffBadgeInfo> renewBadge(int userId) async {
+    _badges[userId] = 'NKX1-mock$userId-${DateTime.now().microsecondsSinceEpoch}';
+    return badge(userId);
+  }
+
+  @override
+  Future<ScanResult> scan(String code, {String? device}) async {
+    final uid = _badges.entries.where((e) => e.value == code).map((e) => e.key).firstOrNull;
+    if (uid == null) throw ApiException('QR karta tanilmadi', 404);
+    final u = _s.users.values.map((e) => e.user).firstWhere((x) => x.id == uid);
+    final now = DateTime.now();
+    final active = _scans.where((s) => s.userId == uid && !s.cancelled).toList();
+    final last = active.isEmpty ? null : active.last;
+    final kind = last?.kind == 'in' ? 'out' : 'in';
+    final pair = last != null && now.difference(last.scannedAt!).inMinutes < 15;
+    if (pair) {
+      _scans[_scans.indexOf(last)] = ScanRow(
+          id: last.id, userId: uid, fullName: u.fullName, kind: last.kind,
+          scannedAt: last.scannedAt, cancelled: true);
+    }
+    _scans.add(ScanRow(
+        id: _scans.length + 1, userId: uid, fullName: u.fullName, kind: kind,
+        scannedAt: now, cancelled: pair, pending: !pair));
+    return ScanResult(
+      userId: uid,
+      fullName: u.fullName,
+      kind: kind,
+      result: pair ? 'cancelled_pair' : 'confirmed_later',
+      scannedAt: now,
+      confirmAt: now.add(const Duration(minutes: 15)),
+      message: kind == 'in' ? 'Kirdi' : 'Chiqdi',
+    );
+  }
+
+  @override
+  Future<List<ScanRow>> scans({String? date}) async => _scans.reversed.toList();
+
   @override
   Future<MySalary> mySalary({required String month, required int userId}) async {
     final all = await getSalaryReport(month: month);
