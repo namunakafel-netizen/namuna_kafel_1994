@@ -93,6 +93,8 @@ class AttendanceScan(Base):
     cancelled: Mapped[bool] = mapped_column(Boolean, default=False)
     device: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Telefon QR kodining imzosi: bir kod faqat bir marta ishlaydi (server qayta ishga tushsa ham)
+    token_sig: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
 
 
 class Product(Base):

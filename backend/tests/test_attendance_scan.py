@@ -32,7 +32,7 @@ class ScanTest(unittest.TestCase):
         Base.metadata.create_all(engine)
         with SessionLocal() as db:
             for u, r in (("kadmin", "admin"), ("kkassa", "kassir"), ("kali", "ishchi"), ("kvali", "ishchi"),
-                         ("kgul", "ishchi"), ("kbek", "ishchi")):
+                         ("kgul", "ishchi"), ("kbek", "ishchi"), ("koff", "ishchi"), ("ktel", "ishchi")):
                 db.add(m.User(username=u, full_name=u.upper(), role=r, password_hash=hash_password("p"),
                               is_active=True, salary=Decimal(3000000)))
             db.commit()
@@ -151,6 +151,58 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(self.scan("kvali", "16:00", code=code3).status_code, 404)
         # Xo'jayinga QR yo'q
         self.assertEqual(self.c.get("/attendance/my-qr", headers=self.h).status_code, 404)
+
+    def test_8_offline_queue_late_and_out_of_order(self):
+        code = self.badge("koff")
+        self.scan("koff", "08:00", code=code)  # internet bor edi
+        # Internet yo'q edi: 12:00 chiqdi, 12:10 qaytdi; navbat kechikib, hatto teskari tartibda keldi
+        with mock.patch.object(att, "get_server_now", return_value=at("13:00")):
+            for hm in ("12:10", "12:00"):
+                r = self.c.post("/attendance/scan", headers=self.k,
+                                json={"code": code, "scanned_at": f"{DAY}T{hm}:00+05:00"})
+                self.assertEqual(r.status_code, 200, r.text)
+            # Navbat qayta yuborildi (javob yo'qolgan): takror yozilmaydi
+            r = self.c.post("/attendance/scan", headers=self.k,
+                            json={"code": code, "scanned_at": f"{DAY}T12:00:00+05:00"})
+            self.assertEqual(r.json()["result"], "repeat")
+        with SessionLocal() as db:
+            rows = db.query(m.AttendanceScan).filter_by(user_id=self.ids["koff"]).order_by(m.AttendanceScan.scanned_at).all()
+            self.assertEqual([(r.kind, r.cancelled) for r in rows], [("in", False), ("out", True), ("in", True)])
+        self.scan("koff", "17:00", code=code)
+        d = self.day("koff")
+        self.assertEqual(d.worked_hours, Decimal("9.00"))  # 10 daqiqalik chiqish hisoblanmadi
+        # Kelajakdagi vaqt rad etiladi
+        with mock.patch.object(att, "get_server_now", return_value=at("13:00")):
+            r = self.c.post("/attendance/scan", headers=self.k,
+                            json={"code": code, "scanned_at": f"{DAY}T15:00:00+05:00"})
+        self.assertEqual(r.status_code, 400)
+
+    def test_9_phone_offline_code(self):
+        import hashlib
+        import hmac as _h
+        t = self.c.post("/auth/login", json={"username": "ktel", "password": "p"}).json()["access_token"]
+        key = self.c.get("/attendance/my-qr-key", headers={"Authorization": f"Bearer {t}"}).json()["key"]
+        uid = self.ids["ktel"]
+        when = datetime(2026, 11, 10, 9, 0, tzinfo=att.UZB_TZ)
+        step = int(when.timestamp()) // 30
+
+        def code_for(st):
+            sig = _h.new(key.encode(), f"{uid}:{st}".encode(), hashlib.sha256).hexdigest()[:24]
+            return f"NKX3-{uid}-{st}-{sig}"
+        with mock.patch.object(att, "get_server_now", return_value=at("09:30")):
+            ok = self.c.post("/attendance/scan", headers=self.k,
+                             json={"code": code_for(step), "scanned_at": when.isoformat()})
+            self.assertEqual(ok.status_code, 200, ok.text)
+            self.assertEqual(ok.json()["kind"], "in")
+            again = self.c.post("/attendance/scan", headers=self.k,
+                                json={"code": code_for(step), "scanned_at": (when + timedelta(minutes=1)).isoformat()})
+            self.assertEqual(again.status_code, 409)  # bir martalik
+            old = self.c.post("/attendance/scan", headers=self.k,
+                              json={"code": code_for(step - 20), "scanned_at": (when + timedelta(minutes=2)).isoformat()})
+            self.assertEqual(old.status_code, 410)  # 10 daqiqa oldingi kod
+            fake = self.c.post("/attendance/scan", headers=self.k,
+                               json={"code": f"NKX3-{uid}-{step + 1}-{'0' * 24}", "scanned_at": when.isoformat()})
+            self.assertEqual(fake.status_code, 404)
 
 
 if __name__ == "__main__":

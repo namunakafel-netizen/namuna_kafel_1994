@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../data/api_client.dart' show ApiException;
 import '../data/repositories.dart';
+import '../data/scan_queue_store.dart';
 import '../domain/models.dart';
 
 /// Eshik oldidagi kompyuter: USB QR skaner klaviatura kabi kodni yozib, Enter bosadi.
@@ -29,12 +30,18 @@ class _ScannerKioskScreenState extends State<ScannerKioskScreen> {
   String _title = 'QR kartani skanerga tuting';
   String _subtitle = 'Birinchi skan — kirdi, ikkinchisi — chiqdi';
   List<ScanRow> _rows = const [];
+  int _pending = 0; // internet kutayotgan skanlar
+  bool _flushing = false;
+  Timer? _flushTimer;
 
   @override
   void initState() {
     super.initState();
+    _pending = ScanQueueStore.load().length;
     _loadRows();
+    _flush();
     _refreshTimer = Timer.periodic(const Duration(seconds: 60), (_) => _loadRows());
+    _flushTimer = Timer.periodic(const Duration(seconds: 20), (_) => _flush());
     WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
   }
 
@@ -42,6 +49,7 @@ class _ScannerKioskScreenState extends State<ScannerKioskScreen> {
   void dispose() {
     _resetTimer?.cancel();
     _refreshTimer?.cancel();
+    _flushTimer?.cancel();
     _ctrl.dispose();
     _focus.dispose();
     super.dispose();
@@ -58,11 +66,59 @@ class _ScannerKioskScreenState extends State<ScannerKioskScreen> {
       ? ''
       : '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
+  /// Internet yo'qligi yoki server vaqtincha ishlamasligi: skan navbatda qoladi
+  static bool _retryable(ApiException e) =>
+      e.status == null || e.status! >= 500 || const {401, 403, 408, 429}.contains(e.status);
+
+  /// Navbatdagi skanlarni asl vaqti bilan, tartib bo'yicha yuboradi. Internet yo'q bo'lsa to'xtaydi.
+  Future<void> _flush() async {
+    if (_flushing) return;
+    _flushing = true;
+    final repo = context.read<AppRepositories>().attendance;
+    var sent = 0;
+    try {
+      var queue = ScanQueueStore.load();
+      while (queue.isNotEmpty) {
+        final item = queue.first;
+        try {
+          await repo.scan(item.code, device: 'Eshik (oflayn)', scannedAt: item.scannedAt);
+          sent++;
+        } on ApiException catch (e) {
+          if (_retryable(e)) break;
+          // Server rad etdi (karta noto'g'ri va h.k.): qayta yuborishdan foyda yo'q
+        } catch (_) {
+          break;
+        }
+        queue = ScanQueueStore.load().where((x) => x.id != item.id).toList();
+        await ScanQueueStore.save(queue);
+      }
+      if (mounted) setState(() => _pending = queue.length);
+      if (sent > 0) _loadRows();
+    } finally {
+      _flushing = false;
+    }
+  }
+
+  Future<void> _queue(String code, DateTime at) async {
+    await ScanQueueStore.add(PendingScan(
+        id: '${at.microsecondsSinceEpoch}-${code.hashCode}', code: code, scannedAt: at));
+    if (mounted) setState(() => _pending = ScanQueueStore.load().length);
+    _show(_Tone.neutral, 'Skan saqlandi (internet yo‘q)',
+        '${_hm(at)} · Internet kelishi bilan bazaga yoziladi');
+  }
+
   Future<void> _submit(String raw) async {
     final code = raw.trim();
     _ctrl.clear();
     _focus.requestFocus();
     if (code.isEmpty || _busy) return;
+    final at = DateTime.now();
+    // Navbatda yuborilmagan skan bo'lsa — tartib buzilmasin: bu ham navbat oxiriga
+    if (ScanQueueStore.load().isNotEmpty) {
+      await _queue(code, at);
+      _flush();
+      return;
+    }
     setState(() => _busy = true);
     try {
       final r = await context.read<AppRepositories>().attendance.scan(code, device: 'Eshik');
@@ -74,11 +130,15 @@ class _ScannerKioskScreenState extends State<ScannerKioskScreen> {
           '${_hm(r.scannedAt)} · ${r.message}');
       _loadRows();
     } on ApiException catch (e) {
-      // 409/410 — telefondagi bir martalik kod ishlatilgan yoki eskirgan
-      final phone = e.status == 409 || e.status == 410;
-      _show(_Tone.error, phone ? 'Telefondagi kod yangilansin' : 'Karta tanilmadi', e.message);
+      if (_retryable(e)) {
+        await _queue(code, at);
+      } else {
+        // 409/410 — telefondagi bir martalik kod ishlatilgan yoki eskirgan
+        final phone = e.status == 409 || e.status == 410;
+        _show(_Tone.error, phone ? 'Telefondagi kod yangilansin' : 'Karta tanilmadi', e.message);
+      }
     } catch (_) {
-      _show(_Tone.error, 'Server bilan aloqa yo‘q', 'Internetni tekshirib, qayta skanerlang');
+      await _queue(code, at);
     } finally {
       if (mounted) setState(() => _busy = false);
       _focus.requestFocus();
@@ -178,6 +238,18 @@ class _ScannerKioskScreenState extends State<ScannerKioskScreen> {
               Text('Bugungi skanlar',
                   style: TextStyle(fontWeight: FontWeight.w800, color: context.inkColor)),
               const Spacer(),
+              if (_pending > 0)
+                Container(
+                  key: const ValueKey('scan_pending'),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text('$_pending ta skan internet kutmoqda',
+                      style: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFFB45309))),
+                ),
               IconButton(
                   tooltip: 'Yangilash',
                   onPressed: _loadRows,

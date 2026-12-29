@@ -176,10 +176,13 @@ abstract class AttendanceRepository {
   /// Kirgan xodimning o'zi uchun (server tokendan aniqlaydi; [userId] faqat sinov rejimida ishlatiladi)
   Future<MySalary> mySalary({required String month, required int userId});
   /// Eshikdagi QR skaner: karta kodi yuboriladi, server kirdi/chiqdi ekanini o'zi aniqlaydi
-  Future<ScanResult> scan(String code, {String? device});
+  /// [scannedAt] — oflayn saqlangan skanning asl vaqti (internet kelganda yuboriladi)
+  Future<ScanResult> scan(String code, {String? device, DateTime? scannedAt});
   Future<List<ScanRow>> scans({String? date});
   /// Xodim telefonidagi bir martalik kirish QR kodi (60 soniya yaroqli)
   Future<String> myQr({required int userId});
+  /// Telefon kirish kodini internetsiz hosil qilishi uchun kalit (faqat o'ziga)
+  Future<String> myQrKey({required int userId});
   Future<StaffBadgeInfo> badge(int userId);
   Future<StaffBadgeInfo> renewBadge(int userId);
   Future<void> addBonus(int userId, String month, double amount,

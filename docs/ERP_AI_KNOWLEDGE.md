@@ -140,7 +140,7 @@ Manba: `backend/app/services/namuna_ai.py`, `backend/app/routers/ai.py`.
 
 <!-- AVTOMATIK QISM: BOSHI -->
 
-_Koddan avtomatik yig'ildi: 2026-12-29T15:50:27+00:00 (server versiyasi 4.0.2-audit). Qo'lda tahrirlamang — `python scripts/build_ai_knowledge.py` qayta yozadi._
+_Koddan avtomatik yig'ildi: 2026-12-29T16:14:49+00:00 (server versiyasi 4.0.2-audit). Qo'lda tahrirlamang — `python scripts/build_ai_knowledge.py` qayta yozadi._
 
 ### Modullar (17 ta)
 
@@ -316,7 +316,7 @@ Xodim qo'shish/tahrirlash/arxivlash, login va parol, smena; davomat (kelish/keti
 
 - **Menyu ruxsat kaliti:** `users`
 - **Ekranlar:** `app/lib/ui/users_screen.dart`, `app/lib/ui/archived_users_screen.dart`
-- **Server routerlari:** users, attendance (24 ta yo'l)
+- **Server routerlari:** users, attendance (25 ta yo'l)
 - **Jadvallar:** users, attendance, expenses
 - **Bog'liq bo'limlar:** Moliya, Ishlab chiqarish (sex)
 - Maosh to'langanda «Ish haqi / Avans» chiqimi yoziladi.
@@ -558,7 +558,7 @@ Ma'lumot: app_settings, ai_user_prefs. Manba: `backend/app/routers/settings.py, 
 - **Xarajat keskin oshishi:** tur bo'yicha oxirgi 30 kun vs oldingi 30 kun: +50% va kamida 100 000 so'm — ogohlantirish, +100% — jiddiy
 - **Haftalik:** «haftalik» = oxirgi 7 kun (Asosiy oyna kabi); «shu hafta» = dushanbadan bugungacha
 
-### API yo'llari (174 ta)
+### API yo'llari (175 ta)
 
 
 **auth**
@@ -695,6 +695,7 @@ Ma'lumot: app_settings, ai_user_prefs. Manba: `backend/app/routers/settings.py, 
 | GET | `/attendance/salary-report` | admin, boshliq, master |  |
 | GET | `/attendance/my-salary` | har qanday kirgan xodim | Xodim kabineti: faqat O'ZINING shu oydagi davomati, ishlab topgani, ish orasida olgan pullari |
 | GET | `/attendance/my-qr` | har qanday kirgan xodim | Xodim telefonidagi kirish QR kodi: 60 soniya yaroqli va bir martalik. |
+| GET | `/attendance/my-qr-key` | har qanday kirgan xodim | Telefon internetsiz ham kirish kodini o'zi hosil qilishi uchun kalit (faqat o'ziga). |
 | POST | `/attendance/scan` | admin, boshliq, ish_boshqaruvchi, kassir, master | Eshikdagi skaner: toq skan — kirdi, juft — chiqdi. 15 daqiqa ichidagi teskari skan |
 | GET | `/attendance/scans` | admin, boshliq, ish_boshqaruvchi, kassir, master | Shu kungi skanlar (yangisi birinchi): kim, qachon, kirdi/chiqdi, bekor bo'lganmi, kutilyaptimi. |
 | GET | `/attendance/badge/{user_id}` | admin, master |  |
@@ -825,7 +826,7 @@ Ma'lumot: app_settings, ai_user_prefs. Manba: `backend/app/routers/settings.py, 
 - **users** (15 ustun): id, username, full_name, password_hash, role, salary, salary_type, is_active, can_login, is_on_shift, is_archived, archived_at, archived_by_name, token_version, created_at
 - **attendance** (9 ustun): id, user_id →users.id, date, check_in, check_out, worked_hours, status, note, created_at
 - **staff_badges** (3 ustun): user_id →users.id, code, created_at
-- **attendance_scans** (7 ustun): id, user_id →users.id, scanned_at, kind, cancelled, device, created_by
+- **attendance_scans** (8 ustun): id, user_id →users.id, scanned_at, kind, cancelled, device, created_by, token_sig
 - **products** (31 ustun): id, name, category, sku, qr_code, unit, dona_m2, thickness, tile_length, tile_width, box_pieces, box_m2, min_stock, price, cost_price, sort, has_sorts, color, price_sort1, price_sort1_5, price_sort2, reserved_qty, raw_material_id →products.id, waste_ratio, cutting_rate, image_url, stock, is_active, deleted_at, deleted_by_name, created_at
 - **stock_movements** (14 ustun): id, product_id →products.id, qty_delta, kind, ref_type, ref_id, note, created_by →users.id, created_at, unit_cost, supplier, payment_method, paid_amount, due_date
 - **purchase_payments** (6 ustun): id, movement_id →stock_movements.id, amount, method, created_by →users.id, created_at
