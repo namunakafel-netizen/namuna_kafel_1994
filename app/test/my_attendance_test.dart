@@ -57,6 +57,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Qolgan puli'), findsWidgets);
       expect(tester.takeException(), isNull);
+
+      // Telefondagi kirish QR kodi
+      await tester.tap(find.byKey(const ValueKey('open_entry_qr')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('my_entry_qr')), findsOneWidget);
+      expect(find.textContaining('soniyadan keyin yangilanadi'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 31));
+      expect(find.byKey(const ValueKey('my_entry_qr')), findsOneWidget);
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
     });
   }
 }

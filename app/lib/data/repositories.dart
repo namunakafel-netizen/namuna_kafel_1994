@@ -178,6 +178,8 @@ abstract class AttendanceRepository {
   /// Eshikdagi QR skaner: karta kodi yuboriladi, server kirdi/chiqdi ekanini o'zi aniqlaydi
   Future<ScanResult> scan(String code, {String? device});
   Future<List<ScanRow>> scans({String? date});
+  /// Xodim telefonidagi bir martalik kirish QR kodi (60 soniya yaroqli)
+  Future<String> myQr({required int userId});
   Future<StaffBadgeInfo> badge(int userId);
   Future<StaffBadgeInfo> renewBadge(int userId);
   Future<void> addBonus(int userId, String month, double amount,

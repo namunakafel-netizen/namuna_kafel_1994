@@ -2129,6 +2129,9 @@ class MockAttendanceRepository implements AttendanceRepository {
   Future<List<ScanRow>> scans({String? date}) async => _scans.reversed.toList();
 
   @override
+  Future<String> myQr({required int userId}) async => (await badge(userId)).code;
+
+  @override
   Future<MySalary> mySalary({required String month, required int userId}) async {
     final all = await getSalaryReport(month: month);
     final r = all.firstWhere((e) => e.userId == userId,

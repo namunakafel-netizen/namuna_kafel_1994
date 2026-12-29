@@ -1,6 +1,6 @@
 {
  "schema_version": 2,
- "generated_at": "2026-12-29T15:33:00+00:00",
+ "generated_at": "2026-12-29T15:50:27+00:00",
  "server_version": "4.0.2-audit",
  "roles": [
   {
@@ -790,6 +790,7 @@
     "POST /attendance/pay-salary",
     "GET /attendance/salary-report",
     "GET /attendance/my-salary",
+    "GET /attendance/my-qr",
     "POST /attendance/scan",
     "GET /attendance/scans",
     "GET /attendance/badge/{user_id}",
@@ -2092,6 +2093,16 @@
    "method": "GET",
    "path": "/attendance/my-salary",
    "summary": "Xodim kabineti: faqat O'ZINING shu oydagi davomati, ishlab topgani, ish orasida olgan pullari",
+   "access": {
+    "level": "login",
+    "roles": []
+   }
+  },
+  {
+   "module": "attendance",
+   "method": "GET",
+   "path": "/attendance/my-qr",
+   "summary": "Xodim telefonidagi kirish QR kodi: 60 soniya yaroqli va bir martalik.",
    "access": {
     "level": "login",
     "roles": []
@@ -6950,11 +6961,11 @@
   }
  ],
  "stats": {
-  "api": 173,
+  "api": 174,
   "tables": 37,
   "modules": 17,
   "domains": 12
  },
- "fingerprint": "dfe381e8885b9974",
+ "fingerprint": "66d1e69d9962febd",
  "unverified": []
 }

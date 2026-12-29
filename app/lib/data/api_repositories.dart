@@ -812,6 +812,12 @@ class ApiAttendanceRepository implements AttendanceRepository {
   }
 
   @override
+  Future<String> myQr({required int userId}) async {
+    final j = await _api.get('/attendance/my-qr') as Map<String, dynamic>;
+    return (j['code'] ?? '').toString();
+  }
+
+  @override
   Future<List<ScanRow>> scans({String? date}) async {
     final j = await _api.get('/attendance/scans', query: {if (date != null) 'date': date}) as List;
     return j.map((e) => ScanRow.fromJson(e as Map<String, dynamic>)).toList();
