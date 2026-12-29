@@ -74,7 +74,9 @@ class _ScannerKioskScreenState extends State<ScannerKioskScreen> {
           '${_hm(r.scannedAt)} · ${r.message}');
       _loadRows();
     } on ApiException catch (e) {
-      _show(_Tone.error, 'Karta tanilmadi', e.message);
+      // 409/410 — telefondagi bir martalik kod ishlatilgan yoki eskirgan
+      final phone = e.status == 409 || e.status == 410;
+      _show(_Tone.error, phone ? 'Telefondagi kod yangilansin' : 'Karta tanilmadi', e.message);
     } catch (_) {
       _show(_Tone.error, 'Server bilan aloqa yo‘q', 'Internetni tekshirib, qayta skanerlang');
     } finally {

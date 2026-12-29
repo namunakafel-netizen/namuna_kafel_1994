@@ -126,6 +126,32 @@ class ScanTest(unittest.TestCase):
         self.assertTrue(all(x["full_name"] for x in rows))
         self.assertEqual(self.c.get(f"/attendance/scans?date={DAY}", headers=self.w).status_code, 403)
 
+    def test_7_phone_qr_one_time_and_expiring(self):
+        t = self.c.post("/auth/login", json={"username": "kvali", "password": "p"}).json()["access_token"]
+        vh = {"Authorization": f"Bearer {t}"}
+        q = self.c.get("/attendance/my-qr", headers=vh)
+        self.assertEqual(q.status_code, 200, q.text)
+        code = q.json()["code"]
+        self.assertTrue(code.startswith("NKX2-"))
+        r = self.scan("kvali", "15:00", code=code)
+        self.assertEqual(r.status_code, 200, r.text)
+        # Shu kodni qayta ishlatib (rasmga olib yuborib) bo'lmaydi
+        self.assertEqual(self.scan("kvali", "16:00", code=code).status_code, 409)
+        # Soxta imzo
+        bad = code[:-3] + ("aaa" if not code.endswith("aaa") else "bbb")
+        self.assertEqual(self.scan("kvali", "16:00", code=bad).status_code, 404)
+        # Muddati o'tgan kod
+        code2 = self.c.get("/attendance/my-qr", headers=vh).json()["code"]
+        real = att.time_mod.time()
+        with mock.patch.object(att.time_mod, "time", return_value=real + 120):
+            self.assertEqual(self.scan("kvali", "16:00", code=code2).status_code, 410)
+        # Karta yangilansa telefondagi eski kodlar ham ishlamaydi
+        code3 = self.c.get("/attendance/my-qr", headers=vh).json()["code"]
+        self.c.post(f"/attendance/badge/{self.ids['kvali']}/renew", headers=self.h)
+        self.assertEqual(self.scan("kvali", "16:00", code=code3).status_code, 404)
+        # Xo'jayinga QR yo'q
+        self.assertEqual(self.c.get("/attendance/my-qr", headers=self.h).status_code, 404)
+
 
 if __name__ == "__main__":
     unittest.main()

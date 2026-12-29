@@ -5,6 +5,7 @@ import '../core/format.dart';
 import '../core/theme.dart';
 import '../data/repositories.dart';
 import '../domain/models.dart';
+import 'my_entry_qr_dialog.dart';
 
 /// Xodim kabineti → «Davomat»: o'zining shu oydagi ishga kelgan kunlari, ishlab topgan puli,
 /// ish orasida olgan pullari (avans/oylik) va oy oxirida qo'liga tegadigan puli.
@@ -83,6 +84,19 @@ class _MyAttendanceScreenState extends State<MyAttendanceScreen> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
           _header(context),
+          const SizedBox(height: 12),
+          // Eshikdagi skanerga telefonni tutish uchun (qog'oz karta shart emas)
+          FilledButton.icon(
+            key: const ValueKey('open_entry_qr'),
+            onPressed: () => MyEntryQrDialog.show(context, widget.user),
+            icon: const Icon(Icons.qr_code_2_rounded),
+            label: const Text('Kirish QR kodim'),
+            style: FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+          ),
           const SizedBox(height: 14),
           if (_loading)
             const Padding(

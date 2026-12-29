@@ -1,6 +1,9 @@
 import calendar
 import json
+import hashlib
+import hmac
 import secrets
+import time as time_mod
 from datetime import datetime, timedelta, timezone, time as dt_time
 from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -10,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from .. import roles
 from ..database import get_db
+from ..config import settings
 from ..deps import get_current_user, require_roles
 from ..models import AppSetting, Attendance, AttendanceScan, StaffBadge, User, Delivery, Expense, get_server_now
 from ..schemas import (
@@ -836,12 +840,59 @@ class ScanIn(BaseModel):
     device: str | None = None
 
 
+PHONE_PREFIX = "NKX2-"
+PHONE_QR_TTL = 60  # soniya: telefondagi QR shuncha vaqt yaroqli, ilova har 30 soniyada yangilaydi
+_used_phone_tokens: dict[str, int] = {}  # bir martalik: imzo -> muddati
+
+
+def _phone_sig(user_id: int, exp: int, badge_code: str) -> str:
+    msg = f"{user_id}:{exp}:{badge_code}".encode()
+    return hmac.new(settings.secret_key.encode(), msg, hashlib.sha256).hexdigest()[:24]
+
+
+@router.get("/my-qr")
+def my_qr(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Xodim telefonidagi kirish QR kodi: 60 soniya yaroqli va bir martalik.
+    Rasmga olib boshqaga yuborilsa ham u tez eskiradi; karta yangilansa (renew) eski QR lar ham ishlamaydi."""
+    if user.role in (roles.ADMIN, roles.MASTER):
+        raise HTTPException(404, "Xo'jayin uchun kirish kartasi yo'q")
+    b = _badge_for(db, user)
+    exp = int(time_mod.time()) + PHONE_QR_TTL
+    code = f"{PHONE_PREFIX}{user.id}-{exp}-{_phone_sig(user.id, exp, b.code)}"
+    return {"code": code, "expires_in": PHONE_QR_TTL, "full_name": user.full_name}
+
+
+def _badge_from_phone_code(db: Session, code: str) -> StaffBadge:
+    try:
+        uid_s, exp_s, sig = code[len(PHONE_PREFIX):].split("-", 2)
+        uid, exp = int(uid_s), int(exp_s)
+    except ValueError:
+        raise HTTPException(404, "QR karta tanilmadi")
+    now = int(time_mod.time())
+    b = db.get(StaffBadge, uid)
+    if b is None or not hmac.compare_digest(sig, _phone_sig(uid, exp, b.code)):
+        raise HTTPException(404, "QR karta tanilmadi")
+    if exp < now or exp > now + PHONE_QR_TTL + 30:
+        raise HTTPException(410, "QR kod eskirgan: telefonda yangisi chiqadi, qayta ko'rsating")
+    for k, v in list(_used_phone_tokens.items()):
+        if v < now:
+            del _used_phone_tokens[k]
+    if sig in _used_phone_tokens:
+        raise HTTPException(409, "Bu QR kod allaqachon ishlatilgan: telefonda yangisini ko'rsating")
+    _used_phone_tokens[sig] = exp
+    return b
+
+
 @router.post("/scan")
 def scan(data: ScanIn, db: Session = Depends(get_db), actor: User = Depends(require_roles(*_SCAN_ROLES))):
     """Eshikdagi skaner: toq skan — kirdi, juft — chiqdi. 15 daqiqa ichidagi teskari skan
-    oldingisi bilan birga bekor bo'ladi (narsa qolgan, boshqa ish bilan kirgan va h.k.)."""
+    oldingisi bilan birga bekor bo'ladi (narsa qolgan, boshqa ish bilan kirgan va h.k.).
+    Kod — qog'oz karta (NKX1-) yoki xodim telefonidagi bir martalik QR (NKX2-)."""
     code = (data.code or "").strip()
-    badge = db.scalar(select(StaffBadge).where(StaffBadge.code == code)) if code else None
+    if code.startswith(PHONE_PREFIX):
+        badge = _badge_from_phone_code(db, code)
+    else:
+        badge = db.scalar(select(StaffBadge).where(StaffBadge.code == code)) if code else None
     if badge is None:
         raise HTTPException(404, "QR karta tanilmadi")
     # Bitta xodimning bir vaqtdagi skanlari navbat bilan yoziladi
