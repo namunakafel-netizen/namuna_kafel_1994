@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -36,6 +37,8 @@ void main() {
       ));
       await tester.pumpAndSettle();
       expect(find.text('QR kartani skanerga tuting'), findsOneWidget);
+      // Elektr yo'q / skaner buzilganda: kamera bilan skanerlash tugmasi
+      expect(find.byKey(const ValueKey('scan_camera')), findsOneWidget);
 
       // USB skaner: kodni yozadi va Enter bosadi
       await tester.enterText(find.byKey(const ValueKey('scan_input')), code);
@@ -81,5 +84,22 @@ void main() {
     await tester.pumpAndSettle();
     final second = (await repos.attendance.badge(worker.id)).code;
     expect(second, isNot(first));
+  });
+
+  testWidgets('Telefonda skaner maydoni ekran klaviaturasini ochmaydi', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    tester.view.physicalSize = const Size(360, 760);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(Provider<AppRepositories>.value(
+      value: _repos(),
+      child: const MaterialApp(home: Scaffold(body: ScannerKioskScreen())),
+    ));
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(find.byKey(const ValueKey('scan_input')));
+    expect(field.keyboardType, TextInputType.none);
+    expect(find.byKey(const ValueKey('scan_camera')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    debugDefaultTargetPlatformOverride = null;
   });
 }

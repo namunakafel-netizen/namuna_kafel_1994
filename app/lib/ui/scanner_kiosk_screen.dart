@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -8,6 +9,7 @@ import '../data/api_client.dart' show ApiException;
 import '../data/repositories.dart';
 import '../data/scan_queue_store.dart';
 import '../domain/models.dart';
+import 'qr_scanner_screen.dart';
 
 /// Eshik oldidagi kompyuter: USB QR skaner klaviatura kabi kodni yozib, Enter bosadi.
 /// Toq skan — kirdi, juft — chiqdi; 15 daqiqa ichidagi teskari skan hisobga olinmaydi (server hal qiladi).
@@ -105,6 +107,21 @@ class _ScannerKioskScreenState extends State<ScannerKioskScreen> {
     if (mounted) setState(() => _pending = ScanQueueStore.load().length);
     _show(_Tone.neutral, 'Skan saqlandi (internet yo‘q)',
         '${_hm(at)} · Internet kelishi bilan bazaga yoziladi');
+  }
+
+  /// Telefonda ekran klaviaturasi o'zi ochilib qolmasin (USB skaner baribir yozadi)
+  bool get _isMobile =>
+      !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+
+  /// Zaxira yo'l: elektr yo'q yoki USB skaner buzilganda — telefon/planshet kamerasi bilan
+  Future<void> _scanWithCamera() async {
+    final code = await QrScannerScreen.scanCode(context, title: 'Xodim QR kodini skanerlang');
+    if (!mounted) return;
+    if (code != null && code.trim().isNotEmpty) {
+      await _submit(code);
+    } else {
+      _focus.requestFocus();
+    }
   }
 
   Future<void> _submit(String raw) async {
@@ -218,6 +235,7 @@ class _ScannerKioskScreenState extends State<ScannerKioskScreen> {
                       autofocus: true,
                       obscureText: true, // karta kodi ekranda ko'rinmaydi
                       enabled: !_busy,
+                      keyboardType: _isMobile ? TextInputType.none : null,
                       textAlign: TextAlign.center,
                       onSubmitted: _submit,
                       decoration: InputDecoration(
@@ -228,6 +246,24 @@ class _ScannerKioskScreenState extends State<ScannerKioskScreen> {
                       ),
                     ),
                   ),
+                  if (!kIsWeb) ...[
+                    const SizedBox(height: 12),
+                    // Elektr yo'q yoki skaner buzilganda: telefon kamerasi bilan (chiroq ham yoqiladi)
+                    SizedBox(
+                      width: 320,
+                      child: FilledButton.icon(
+                        key: const ValueKey('scan_camera'),
+                        onPressed: _busy ? null : _scanWithCamera,
+                        icon: const Icon(Icons.photo_camera_rounded),
+                        label: const Text('Kamera bilan skanerlash'),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
