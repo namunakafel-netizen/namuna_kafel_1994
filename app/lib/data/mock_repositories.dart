@@ -2000,7 +2000,15 @@ class MockAttendanceRepository implements AttendanceRepository {
       final daysLate = uList.where((a) => a.status == 'late').length;
 
       final payKey = '${u.id}_$month';
-      final paidAmount = _s.paidSalaries[payKey] ?? 0.0;
+      // Server kabi: «Ish haqi» chiqimlari (izohida ism va oy) + paySalary bilan belgilanganlar
+      final paidFromFinance = _s.financeTransactions
+          .where((t) =>
+              t.type == 'expense' &&
+              t.category.toLowerCase().contains('ish haqi') &&
+              (t.note ?? '').contains(u.fullName) &&
+              (t.note ?? '').contains('($month)'))
+          .fold(0.0, (sum, t) => sum + t.amount);
+      final paidAmount = (_s.paidSalaries[payKey] ?? 0.0) + paidFromFinance;
 
       final baseSal = u.salary;
       final dayRate = totalWorkingDays > 0 ? (baseSal / totalWorkingDays) : 0.0;

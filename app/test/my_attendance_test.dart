@@ -44,8 +44,10 @@ void main() {
       }
       expect(find.text('Oy oxirida oladigan puli'), findsWidgets);
       // Ish orasida olgan puli kartada va hisob-kitobda ko'rinadi
-      expect(find.descendant(of: find.byKey(const ValueKey('kpi_paid')), matching: find.textContaining('250')),
-          findsOneWidget);
+      final paidText = find.descendant(
+          of: find.byKey(const ValueKey('kpi_paid')), matching: find.text('− 250 000 so‘m'));
+      expect(paidText, findsOneWidget);
+      expect(tester.widget<Text>(paidText).style?.color, const Color(0xFFEF4444)); // qizil
       final r = (await repos.attendance.mySalary(
               month: '${DateTime.now().year}-${DateTime.now().month.toString().padLeft(2, '0')}',
               userId: worker.id))
