@@ -670,6 +670,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
             icon: Icons.trending_down_rounded,
             color: const Color(0xFFEF4444),
           ),
+          if (!s.costHidden)
           _KpiData(
             title: 'Sof Foyda',
             value: money(s.netProfit),
@@ -691,6 +692,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
             icon: Icons.storefront_rounded,
             color: isDark ? AppColors.neonLime : const Color(0xFF10B981),
           ),
+          if (!s.costHidden)
           _KpiData(
             title: 'Ombor (Tannarxda)',
             value: money(s.stockCostValue),
@@ -930,9 +932,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 LayoutBuilder(
                   builder: (context, constraints) {
                     final isHorizontalScroll = constraints.maxWidth < 720;
+                    // Tannarx yopiq bo'lsa «Sof Foyda» kartasi yo'q: ikki karta butun kenglikni egallaydi
+                    final costHidden = _summary?.costHidden ?? false;
                     final itemW = isHorizontalScroll
                         ? 250.0
-                        : (constraints.maxWidth - 24) / 3;
+                        : (constraints.maxWidth - (costHidden ? 12 : 24)) /
+                            (costHidden ? 2 : 3);
 
                     final card1 = SizedBox(
                       width: itemW,
@@ -995,8 +1000,10 @@ class _FinanceScreenState extends State<FinanceScreen> {
                             card1,
                             const SizedBox(width: 10),
                             card2,
-                            const SizedBox(width: 10),
-                            card3,
+                            if (!costHidden) ...[
+                              const SizedBox(width: 10),
+                              card3,
+                            ],
                           ],
                         ),
                       );
@@ -1008,8 +1015,10 @@ class _FinanceScreenState extends State<FinanceScreen> {
                         card1,
                         const SizedBox(width: 12),
                         card2,
-                        const SizedBox(width: 12),
-                        card3,
+                        if (!costHidden) ...[
+                          const SizedBox(width: 12),
+                          card3,
+                        ],
                       ],
                     );
                   },
@@ -1021,7 +1030,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
         ],
 
         // Ombordagi tovarlar qiymati va zaxira balansi (Sotuv narxida va Tannarxda)
-        if (_summary != null) ...[
+        // Tannarx ko'rish ruxsati bo'lmasa bu bo'lim ko'rsatilmaydi
+        if (_summary != null && !_summary!.costHidden) ...[
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -3183,6 +3193,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                       color: context.inkColor,
                     ),
                   ),
+                  if (!(_summary?.costHidden ?? false)) ...[
                   const SizedBox(height: 2),
                   Text(
                     'Sof foyda: ${money(item.profit)}',
@@ -3194,6 +3205,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                           : AppColors.danger,
                     ),
                   ),
+                  ],
                 ],
               ),
             ],
