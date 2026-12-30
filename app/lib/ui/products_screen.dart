@@ -1626,7 +1626,16 @@ class _ProductDialogState extends State<ProductDialog> {
     setState(() {});
   }
 
+  /// Kafel / kerama granit — pachka va m² bilan; xomashyo va boshqalar o'z birligida (dona, kg ...)
+  bool get _isTileCategory {
+    final c = (_category ?? '').trim().toLowerCase();
+    return c == 'kafel' || c == 'kerama granit';
+  }
+
   double? _effectiveBoxM2() {
+    // Pachka faqat kafel/kerama granit va m² da: xomashyo (dona) mahsulotida pachka/m² chiqmasin
+    if (_category != null && !_isTileCategory) return null;
+    if (_unit != 'm2') return null;
     return _calcTileBoxM2() ?? widget.product?.effectiveBoxM2;
   }
 
@@ -2997,6 +3006,9 @@ class _ProductDialogState extends State<ProductDialog> {
                           lower.contains('granit') ||
                           lower.contains('kafel')) {
                         _unit = 'm2';
+                      } else if (_unit == 'm2') {
+                        // Xomashyo, qo'shimcha va h.k. odatda donada sotiladi
+                        _unit = 'dona';
                       }
                     }
                   });
