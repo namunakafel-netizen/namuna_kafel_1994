@@ -10,7 +10,7 @@ import '../data/repositories.dart';
 import '../domain/models.dart';
 
 /// Xodim telefonida: eshikdagi skanerga ko'rsatiladigan kirish QR kodi.
-/// Kod har 30 soniyada yangilanadi va bir martalik — rasmga olib boshqaga yuborib bo'lmaydi.
+/// Kod har 15 soniyada yangilanadi va bir martalik — rasmga olib boshqaga yuborib bo'lmaydi.
 class MyEntryQrDialog extends StatefulWidget {
   final AppUser user;
   const MyEntryQrDialog({super.key, required this.user});

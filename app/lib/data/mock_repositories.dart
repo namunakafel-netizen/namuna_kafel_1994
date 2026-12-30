@@ -2107,7 +2107,7 @@ class MockAttendanceRepository implements AttendanceRepository {
   @override
   Future<ScanResult> scan(String code, {String? device, DateTime? scannedAt}) async {
     var uid = _badges.entries.where((e) => e.value == code).map((e) => e.key).firstOrNull;
-    if (uid == null && code.startsWith('NKX3-')) {
+    if (uid == null && (code.startsWith('NKX3-') || code.startsWith('NKX4-'))) {
       uid = int.tryParse(code.split('-')[1]); // sinov rejimi: telefon kodi imzosi tekshirilmaydi
     }
     if (uid == null) throw ApiException('QR karta tanilmadi', 404);

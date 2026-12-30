@@ -32,11 +32,15 @@ void main() {
   });
 
   test('Telefon kodi server hisoblagani bilan aynan bir xil (HMAC-SHA256)', () {
-    // Python: hmac.new(b"abc123", b"7:59809440", sha256).hexdigest()[:24]
+    // Python: hmac.new(b"abc123", b"7:119618880:15", sha256).hexdigest()[:24] — har 15 soniyada
     final at = DateTime.utc(2026, 11, 10, 4, 0, 10);
-    expect(EntryQr.stepOf(at), 59809440);
-    expect(EntryQr.code(userId: 7, key: 'abc123', at: at), 'NKX3-7-59809440-72c03ea9479b82fec5244b76');
-    expect(EntryQr.secondsLeft(at), 20);
+    expect(EntryQr.step, 15);
+    expect(EntryQr.stepOf(at), 119618880);
+    expect(EntryQr.code(userId: 7, key: 'abc123', at: at), 'NKX4-7-119618880-ecd6825bf012632d29b0edb3');
+    expect(EntryQr.secondsLeft(at), 5);
+    // 15 soniyadan keyin kod almashadi
+    expect(EntryQr.code(userId: 7, key: 'abc123', at: at.add(const Duration(seconds: 5))),
+        isNot(EntryQr.code(userId: 7, key: 'abc123', at: at)));
   });
 
   test('Telefon kaliti shifrlangan holda saqlanadi', () async {
