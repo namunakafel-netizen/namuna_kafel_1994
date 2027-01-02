@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import roles
+from ..account_secrets import MASTER_USERNAME
 from ..database import get_db
 from ..deps import get_client_ip, get_current_user, log_audit, require_roles
 from ..models import User
@@ -12,6 +13,10 @@ from ..security import hash_password
 router = APIRouter(prefix="/users", tags=["users"])
 
 _WEAK_PASSWORDS = {"123456", "1234567", "12345678", "password", "qwerty", "admin123", "admin12345", "admin777", "admin77777", "master777"}
+
+
+def _is_reserved_master_username(username: str) -> bool:
+    return username.strip().lower() in {"master", MASTER_USERNAME.lower()}
 
 
 def _validate_password_strength(pw: str) -> None:
@@ -56,9 +61,11 @@ def create_user(data: UserCreate, request: Request, db: Session = Depends(get_db
         if not data.password:
             raise HTTPException(400, "Dasturga kiruvchi xodim uchun parol kiritilishi shart (kamida 6 belgi)")
         _validate_password_strength(data.password)
-        if db.scalar(select(User).where(User.username == data.username.strip())):
-            raise HTTPException(409, "Bu login band")
         username = data.username.strip()
+        if _is_reserved_master_username(username) and data.role != roles.MASTER:
+            raise HTTPException(400, "Bu login tizim uchun band qilingan")
+        if db.scalar(select(User).where(User.username == username)):
+            raise HTTPException(409, "Bu login band")
         pwd_hash = hash_password(data.password)
     else:
         username = data.username.strip() if (data.username and data.username.strip()) else f"worker_{uuid.uuid4().hex[:8]}"
@@ -95,7 +102,7 @@ def update_user(user_id: int, data: UserUpdate, request: Request, db: Session = 
         new_username = data.username.strip()
         if len(new_username) < 3:
             raise HTTPException(400, "Login kamida 3 ta belgidan iborat bo'lishi kerak")
-        if new_username.lower() == "master" and u.role != roles.MASTER:
+        if _is_reserved_master_username(new_username) and u.role != roles.MASTER:
             raise HTTPException(400, "Bu login tizim uchun band qilingan")
         if db.scalar(select(User).where(User.username == new_username, User.id != u.id)):
             raise HTTPException(409, "Bu login boshqa xodimda band")
