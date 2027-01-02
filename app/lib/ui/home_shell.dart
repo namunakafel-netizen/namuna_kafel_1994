@@ -257,6 +257,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   List<AppNotification> _notifications = [];
   Timer? _notifTimer;
   Timer? _sessionTimer;
+  Timer? _workSaveTimer;
   bool _isSearchOpen = false;
   bool _sidebarOpen = true;
 
@@ -292,7 +293,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   void _onCartChanged() {
-    _saveWorkState();
+    _workSaveTimer?.cancel();
+    _workSaveTimer = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) _saveWorkState();
+    });
   }
 
   void _saveWorkState() {
@@ -459,6 +463,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     _notifTimer?.cancel();
     _sessionTimer?.cancel();
+    _workSaveTimer?.cancel();
     AutoBackupService.instance
       ..onFailure = null
       ..userSignedOut();

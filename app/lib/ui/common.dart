@@ -1,9 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
-
 import '../core/theme.dart';
 import '../data/api_client.dart';
 import '../data/local_image_store.dart';
@@ -99,6 +97,34 @@ class ProductThumbnail extends StatelessWidget {
     this.fit = BoxFit.cover,
   });
 
+  static final Map<String, Uint8List> _memBase64Cache = {};
+  static final Map<String, bool> _fileExistsCache = {};
+
+  static Uint8List? _decodeBase64Cached(String raw) {
+    final key = '${raw.length}_${raw.hashCode}';
+    final hit = _memBase64Cache[key];
+    if (hit != null) return hit;
+    final comma = raw.indexOf(',');
+    final b64 = comma != -1 ? raw.substring(comma + 1).trim() : raw;
+    final bytes = Uint8List.fromList(base64Decode(b64));
+    if (_memBase64Cache.length >= 250) {
+      _memBase64Cache.remove(_memBase64Cache.keys.first);
+    }
+    _memBase64Cache[key] = bytes;
+    return bytes;
+  }
+
+  static bool _fileExistsCached(String path) {
+    final hit = _fileExistsCache[path];
+    if (hit != null) return hit;
+    final exists = File(path).existsSync();
+    if (_fileExistsCache.length >= 400) {
+      _fileExistsCache.remove(_fileExistsCache.keys.first);
+    }
+    _fileExistsCache[path] = exists;
+    return exists;
+  }
+
   final String? imageUrl;
   final String name;
   final double size;
@@ -141,29 +167,33 @@ class ProductThumbnail extends StatelessWidget {
     }
 
     Widget imageWidget;
+    final decodeW = (w.isFinite && w > 0) ? (w * 2).round().clamp(48, 512) : null;
     try {
       if (raw.startsWith('data:image/') || raw.contains(';base64,')) {
-        // Base64 Data URI
-        final comma = raw.indexOf(',');
-        final b64 = comma != -1 ? raw.substring(comma + 1).trim() : raw;
-        final bytes = base64Decode(b64);
+        // Base64 Data URI (bir marta dekodlanib xotirada keshlanadi)
+        final bytes = _decodeBase64Cached(raw);
+        if (bytes == null || bytes.isEmpty) return fallbackAvatar();
         imageWidget = Image.memory(
-          Uint8List.fromList(bytes),
+          bytes,
           width: w,
           height: h,
           fit: fit,
+          cacheWidth: decodeW,
+          gaplessPlayback: true,
           errorBuilder: (_, __, ___) => fallbackAvatar(),
         );
       } else if (!raw.startsWith('http://') &&
           !raw.startsWith('https://') &&
           !raw.startsWith('/') &&
-          File(raw).existsSync()) {
+          _fileExistsCached(raw)) {
         // Mahalliy kompyuter / telefon fayl yo'li
         imageWidget = Image.file(
           File(raw),
           width: w,
           height: h,
           fit: fit,
+          cacheWidth: decodeW,
+          gaplessPlayback: true,
           errorBuilder: (_, __, ___) => fallbackAvatar(),
         );
       } else {
@@ -177,6 +207,8 @@ class ProductThumbnail extends StatelessWidget {
             width: w,
             height: h,
             fit: fit,
+            cacheWidth: decodeW,
+            gaplessPlayback: true,
             errorBuilder: (_, __, ___) => fallbackAvatar(),
           );
         } else {
@@ -187,6 +219,8 @@ class ProductThumbnail extends StatelessWidget {
             width: w,
             height: h,
             fit: fit,
+            cacheWidth: decodeW,
+            gaplessPlayback: true,
             loadingBuilder: (context, child, loadingProgress) {
               if (loadingProgress == null) return child;
               return const Center(
