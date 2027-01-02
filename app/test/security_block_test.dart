@@ -119,6 +119,15 @@ void main() {
     expect(rawCache, startsWith('enc\$v1\$'));
     expect(rawCache, isNot(contains('Maxfiy Kafel')));
     expect(OfflineCacheStore.loadProducts().first['name'], 'Maxfiy Kafel');
+
+    // Katta kesh (~150 KB) ham tezda shifrlanib ochilishi kerak
+    final bigPayload = List.filled(3000, 'Kafel_Granit_0123456789_0123456789_0123456789').join('|');
+    final sw = Stopwatch()..start();
+    final sealedBig = LocalCrypto.sealText(bigPayload);
+    final openedBig = LocalCrypto.unsealText(sealedBig);
+    sw.stop();
+    expect(openedBig, bigPayload);
+    expect(sw.elapsedMilliseconds, lessThan(500));
   });
 
   testWidgets('Admin xodimni bloklaganda 5 soniyaga yetmasdan ilovadan chiqarilib login so‘raladi', (tester) async {

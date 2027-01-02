@@ -15,6 +15,7 @@ import 'local_storage_service.dart';
 /// bir zumda (chaqmoqdek tez) ochiladi va internet trafigini tejaydi.
 class LocalImageStore {
   static final Map<String, String> _cache = {};
+  static final Map<String, String> _fingerprints = {};
   static bool _loaded = false;
   static bool _saveScheduled = false;
   static final Set<String> _inFlight = {};
@@ -186,20 +187,25 @@ class LocalImageStore {
     });
   }
 
-  /// Base64 rasm kelsa, uni darhol diskdagi `.jpg` faylga aylantirib saqlaydi
+  /// Base64 rasm kelsa, uni faqat yangi yoki o'zgargan bo'lsa diskdagi `.jpg` faylga yozadi
   static String? _normalizeImage(String? raw, String prefix) {
     if (raw == null || raw.trim().isEmpty) return null;
     final trimmed = raw.trim();
     if (kIsWeb) return trimmed;
     if (trimmed.startsWith('data:image/') || trimmed.length > 500) {
       try {
-        final comma = trimmed.indexOf(',');
-        final b64 = comma != -1 ? trimmed.substring(comma + 1).trim() : trimmed;
-        final bytes = base64Decode(b64);
         final cacheDir = _getCacheDir();
         if (cacheDir != null) {
           final file = File('${cacheDir.path}/$prefix.jpg');
+          final sig = '${trimmed.length}_${trimmed.hashCode}';
+          if (_fingerprints[prefix] == sig && file.existsSync()) {
+            return file.path;
+          }
+          final comma = trimmed.indexOf(',');
+          final b64 = comma != -1 ? trimmed.substring(comma + 1).trim() : trimmed;
+          final bytes = base64Decode(b64);
           file.writeAsBytesSync(bytes);
+          _fingerprints[prefix] = sig;
           return file.path;
         }
       } catch (_) {
@@ -235,15 +241,22 @@ class LocalImageStore {
     final nameKey = name != null ? 'name_${name.trim().toLowerCase()}' : null;
 
     final norm = _normalizeImage(imageUrl, 'prod_$productId');
+    var dirty = false;
     if (norm == null) {
-      _cache.remove(key);
-      if (nameKey != null) _cache.remove(nameKey);
+      dirty = _cache.remove(key) != null || dirty;
+      if (nameKey != null) dirty = _cache.remove(nameKey) != null || dirty;
     } else {
-      _cache[key] = norm;
-      if (nameKey != null) _cache[nameKey] = norm;
+      if (_cache[key] != norm) {
+        _cache[key] = norm;
+        dirty = true;
+      }
+      if (nameKey != null && _cache[nameKey] != norm) {
+        _cache[nameKey] = norm;
+        dirty = true;
+      }
     }
 
-    _schedulePersist();
+    if (dirty) _schedulePersist();
   }
 
   static String? getCustomerImage(int? customerId, [String? phone, String? name]) {
@@ -274,16 +287,26 @@ class LocalImageStore {
     final nameKey = name != null && name.trim().isNotEmpty ? 'cust_name_${name.trim().toLowerCase()}' : null;
 
     final norm = _normalizeImage(photoUrl, 'cust_${customerId ?? phoneDigits}');
+    var dirty = false;
     if (norm == null) {
-      if (key != null) _cache.remove(key);
-      if (phoneKey != null) _cache.remove(phoneKey);
-      if (nameKey != null) _cache.remove(nameKey);
+      if (key != null) dirty = _cache.remove(key) != null || dirty;
+      if (phoneKey != null) dirty = _cache.remove(phoneKey) != null || dirty;
+      if (nameKey != null) dirty = _cache.remove(nameKey) != null || dirty;
     } else {
-      if (key != null) _cache[key] = norm;
-      if (phoneKey != null) _cache[phoneKey] = norm;
-      if (nameKey != null) _cache[nameKey] = norm;
+      if (key != null && _cache[key] != norm) {
+        _cache[key] = norm;
+        dirty = true;
+      }
+      if (phoneKey != null && _cache[phoneKey] != norm) {
+        _cache[phoneKey] = norm;
+        dirty = true;
+      }
+      if (nameKey != null && _cache[nameKey] != norm) {
+        _cache[nameKey] = norm;
+        dirty = true;
+      }
     }
 
-    _schedulePersist();
+    if (dirty) _schedulePersist();
   }
 }

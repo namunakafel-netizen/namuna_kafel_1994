@@ -41,7 +41,7 @@ class OfflineSyncEngine extends ChangeNotifier {
   /// kassir yoki boshqa xodimning ishlashiga halaqit bermasdan (non-blocking) yuklab qo'yish
   void preloadDataAsync(ApiClient api) {
     _api = api;
-    unawaited(_doPreload(api));
+    unawaited(Future.delayed(const Duration(milliseconds: 1500), () => _doPreload(api)));
   }
 
   Future<void> _doPreload(ApiClient api) async {
@@ -95,6 +95,7 @@ class OfflineSyncEngine extends ChangeNotifier {
     final api = _api!;
 
     final wasOnline = _isOnline;
+    final prevPending = _pendingCount;
     bool onlineNow = false;
 
     try {
@@ -116,7 +117,9 @@ class OfflineSyncEngine extends ChangeNotifier {
       unawaited(_doPreload(api));
     }
 
-    notifyListeners();
+    if (_isOnline != wasOnline || _pendingCount != prevPending) {
+      notifyListeners();
+    }
   }
 
   /// Qurilmalar orasida ham takrorlanmas savdo kaliti

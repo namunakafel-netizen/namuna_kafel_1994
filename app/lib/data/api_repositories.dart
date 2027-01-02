@@ -104,10 +104,21 @@ class ApiAuthRepository implements AuthRepository {
         await logout();
         return null;
       }
-      if (_api.token != null) {
+      final curTok = _api.token;
+      final curRef = _api.refreshToken ?? session?.refreshToken;
+      final changed = session == null ||
+          session.token != curTok ||
+          session.refreshToken != curRef ||
+          session.user.id != user.id ||
+          session.user.role != user.role ||
+          session.user.fullName != user.fullName ||
+          session.user.isActive != user.isActive ||
+          session.user.canLogin != user.canLogin ||
+          session.user.isArchived != user.isArchived;
+      if (changed && curTok != null) {
         LocalSessionStore.saveSession(
-          token: _api.token!,
-          refreshToken: _api.refreshToken ?? session?.refreshToken,
+          token: curTok,
+          refreshToken: curRef,
           user: user,
         );
       }

@@ -69,36 +69,57 @@ class LocalCrypto {
     return null;
   }
 
-  static Uint8List hmacSha256(List<int> key, List<int> data) {
+  static Uint8List hmacSha256(List<int> key, List<int> data) =>
+      _hmacSha256Two(key, data, null);
+
+  static Uint8List _hmacSha256Two(List<int> key, List<int> part1, List<int>? part2) {
     const blockSize = 64;
-    var k = key.length > blockSize ? sha256Bytes(key) : Uint8List.fromList(key);
-    final paddedKey = Uint8List(blockSize)..setAll(0, k);
+    final k = key.length > blockSize ? sha256Bytes(key) : key;
+    final paddedKey = Uint8List(blockSize);
+    for (var i = 0; i < k.length; i++) {
+      paddedKey[i] = k[i];
+    }
     final iPad = Uint8List(blockSize);
     final oPad = Uint8List(blockSize);
     for (var i = 0; i < blockSize; i++) {
       iPad[i] = paddedKey[i] ^ 0x36;
       oPad[i] = paddedKey[i] ^ 0x5c;
     }
-    final inner = sha256Bytes([...iPad, ...data]);
-    return sha256Bytes([...oPad, ...inner]);
+    final inner = _Sha256()
+      ..update(iPad)
+      ..update(part1);
+    if (part2 != null) inner.update(part2);
+    final innerDigest = inner.finish();
+
+    final outer = _Sha256()
+      ..update(oPad)
+      ..update(innerDigest);
+    return outer.finish();
   }
 
   static Uint8List _ctrCrypt(Uint8List encKey, List<int> nonce, List<int> input) {
     final out = Uint8List(input.length);
+    final blockIn = Uint8List(encKey.length + nonce.length + 4);
+    blockIn.setAll(0, encKey);
+    blockIn.setAll(encKey.length, nonce);
+    final counterOff = encKey.length + nonce.length;
+    final hasher = _Sha256();
+    final keystream = Uint8List(32);
+
     var offset = 0;
     var counter = 0;
     while (offset < input.length) {
-      final block = sha256Bytes([
-        ...encKey,
-        ...nonce,
-        (counter >> 24) & 0xff,
-        (counter >> 16) & 0xff,
-        (counter >> 8) & 0xff,
-        counter & 0xff,
-      ]);
-      final take = (input.length - offset < block.length) ? input.length - offset : block.length;
+      blockIn[counterOff] = (counter >> 24) & 0xff;
+      blockIn[counterOff + 1] = (counter >> 16) & 0xff;
+      blockIn[counterOff + 2] = (counter >> 8) & 0xff;
+      blockIn[counterOff + 3] = counter & 0xff;
+      hasher.reset();
+      hasher.update(blockIn);
+      hasher.finishInto(keystream);
+      final remaining = input.length - offset;
+      final take = remaining < 32 ? remaining : 32;
       for (var i = 0; i < take; i++) {
-        out[offset + i] = input[offset + i] ^ block[i];
+        out[offset + i] = input[offset + i] ^ keystream[i];
       }
       offset += take;
       counter++;
@@ -111,14 +132,17 @@ class LocalCrypto {
     final master = customMasterKey != null
         ? sha256Bytes(customMasterKey)
         : _getOrCreateMasterKey();
-    final encKey = sha256Bytes([...master, ...utf8.encode('enc-v1')]);
-    final macKey = sha256Bytes([...master, ...utf8.encode('mac-v1')]);
+    final encKey = _sha256Two(master, utf8.encode('enc-v1'));
+    final macKey = _sha256Two(master, utf8.encode('mac-v1'));
 
     final rng = Random.secure();
-    final nonce = Uint8List.fromList(List<int>.generate(16, (_) => rng.nextInt(256)));
+    final nonce = Uint8List(16);
+    for (var i = 0; i < 16; i++) {
+      nonce[i] = rng.nextInt(256);
+    }
     final plainBytes = utf8.encode(plaintext);
     final cipher = _ctrCrypt(encKey, nonce, plainBytes);
-    final tag = hmacSha256(macKey, [...nonce, ...cipher]);
+    final tag = _hmacSha256Two(macKey, nonce, cipher);
     return '$_encPrefix${base64UrlEncode(nonce)}\$${base64UrlEncode(cipher)}\$${base64UrlEncode(tag)}';
   }
 
@@ -142,10 +166,10 @@ class LocalCrypto {
       final master = customMasterKey != null
           ? sha256Bytes(customMasterKey)
           : _getOrCreateMasterKey();
-      final encKey = sha256Bytes([...master, ...utf8.encode('enc-v1')]);
-      final macKey = sha256Bytes([...master, ...utf8.encode('mac-v1')]);
+      final encKey = _sha256Two(master, utf8.encode('enc-v1'));
+      final macKey = _sha256Two(master, utf8.encode('mac-v1'));
 
-      final expectedTag = hmacSha256(macKey, [...nonce, ...cipher]);
+      final expectedTag = _hmacSha256Two(macKey, nonce, cipher);
       if (!constantTimeEquals(expectedTag, actualTag)) {
         return null;
       }
@@ -155,6 +179,9 @@ class LocalCrypto {
       return null;
     }
   }
+
+  static Uint8List _sha256Two(List<int> a, List<int> b) =>
+      (_Sha256()..update(a)..update(b)).finish();
 
   static String hashPin(String pin) {
     final rng = Random.secure();
@@ -186,14 +213,27 @@ class LocalCrypto {
   }
 
   static Uint8List _derive(List<int> secret, List<int> salt, int rounds) {
-    var acc = sha256Bytes([...salt, ...secret]);
+    final h = _Sha256();
+    h.update(salt);
+    h.update(secret);
+    final acc = h.finish();
     for (var i = 1; i < rounds; i++) {
-      acc = sha256Bytes([...acc, ...salt]);
+      h.reset();
+      h.update(acc);
+      h.update(salt);
+      h.finishInto(acc);
     }
     return acc;
   }
 
-  static final List<int> _k = [
+  static Uint8List sha256Bytes(List<int> input) {
+    return (_Sha256()..update(input)).finish();
+  }
+}
+
+/// Zero-copy oqimli FIPS 180-4 SHA-256 — katta keshlar va CTR shifrlashda maksimal tezlik uchun.
+class _Sha256 {
+  static final Uint32List _k = Uint32List.fromList([
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
     0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
     0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
@@ -205,78 +245,148 @@ class LocalCrypto {
     0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
     0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
     0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-  ];
+  ]);
+
+  final Uint32List _h = Uint32List(8);
+  final Uint32List _w = Uint32List(64);
+  final Uint8List _buf = Uint8List(64);
+  int _bufLen = 0;
+  int _totalBytes = 0;
+
+  _Sha256() {
+    reset();
+  }
+
+  void reset() {
+    _h[0] = 0x6a09e667;
+    _h[1] = 0xbb67ae85;
+    _h[2] = 0x3c6ef372;
+    _h[3] = 0xa54ff53a;
+    _h[4] = 0x510e527f;
+    _h[5] = 0x9b05688c;
+    _h[6] = 0x1f83d9ab;
+    _h[7] = 0x5be0cd19;
+    _bufLen = 0;
+    _totalBytes = 0;
+  }
 
   static int _rotr(int x, int n) => ((x & 0xffffffff) >>> n) | ((x << (32 - n)) & 0xffffffff);
 
-  static Uint8List sha256Bytes(List<int> input) {
-    final bitLen = input.length * 8;
-    final padded = <int>[...input, 0x80];
-    while ((padded.length % 64) != 56) {
-      padded.add(0);
+  void _compress(Uint8List chunk, int offset) {
+    final w = _w;
+    for (var i = 0; i < 16; i++) {
+      final j = offset + (i << 2);
+      w[i] = ((chunk[j] & 0xff) << 24) |
+          ((chunk[j + 1] & 0xff) << 16) |
+          ((chunk[j + 2] & 0xff) << 8) |
+          (chunk[j + 3] & 0xff);
+    }
+    for (var i = 16; i < 64; i++) {
+      final w15 = w[i - 15];
+      final w2 = w[i - 2];
+      final s0 = _rotr(w15, 7) ^ _rotr(w15, 18) ^ (w15 >>> 3);
+      final s1 = _rotr(w2, 17) ^ _rotr(w2, 19) ^ (w2 >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) & 0xffffffff;
+    }
+    var a = _h[0], b = _h[1], c = _h[2], d = _h[3];
+    var e = _h[4], f = _h[5], g = _h[6], hh = _h[7];
+    for (var i = 0; i < 64; i++) {
+      final s1 = _rotr(e, 6) ^ _rotr(e, 11) ^ _rotr(e, 25);
+      final ch = (e & f) ^ ((~e) & g);
+      final temp1 = (hh + s1 + ch + _k[i] + w[i]) & 0xffffffff;
+      final s0 = _rotr(a, 2) ^ _rotr(a, 13) ^ _rotr(a, 22);
+      final maj = (a & b) ^ (a & c) ^ (b & c);
+      final temp2 = (s0 + maj) & 0xffffffff;
+      hh = g;
+      g = f;
+      f = e;
+      e = (d + temp1) & 0xffffffff;
+      d = c;
+      c = b;
+      b = a;
+      a = (temp1 + temp2) & 0xffffffff;
+    }
+    _h[0] = (_h[0] + a) & 0xffffffff;
+    _h[1] = (_h[1] + b) & 0xffffffff;
+    _h[2] = (_h[2] + c) & 0xffffffff;
+    _h[3] = (_h[3] + d) & 0xffffffff;
+    _h[4] = (_h[4] + e) & 0xffffffff;
+    _h[5] = (_h[5] + f) & 0xffffffff;
+    _h[6] = (_h[6] + g) & 0xffffffff;
+    _h[7] = (_h[7] + hh) & 0xffffffff;
+  }
+
+  void update(List<int> data) {
+    final len = data.length;
+    if (len == 0) return;
+    _totalBytes += len;
+    var offset = 0;
+
+    if (_bufLen > 0) {
+      final need = 64 - _bufLen;
+      final take = len < need ? len : need;
+      for (var i = 0; i < take; i++) {
+        _buf[_bufLen + i] = data[i];
+      }
+      _bufLen += take;
+      offset += take;
+      if (_bufLen == 64) {
+        _compress(_buf, 0);
+        _bufLen = 0;
+      }
+    }
+
+    if (data is Uint8List) {
+      while (offset + 64 <= len) {
+        _compress(data, offset);
+        offset += 64;
+      }
+    } else {
+      while (offset + 64 <= len) {
+        for (var i = 0; i < 64; i++) {
+          _buf[i] = data[offset + i];
+        }
+        _compress(_buf, 0);
+        offset += 64;
+      }
+    }
+
+    while (offset < len) {
+      _buf[_bufLen++] = data[offset++];
+    }
+  }
+
+  void finishInto(Uint8List out) {
+    final bitLen = _totalBytes * 8;
+    _buf[_bufLen++] = 0x80;
+    if (_bufLen > 56) {
+      while (_bufLen < 64) {
+        _buf[_bufLen++] = 0;
+      }
+      _compress(_buf, 0);
+      _bufLen = 0;
+    }
+    while (_bufLen < 56) {
+      _buf[_bufLen++] = 0;
     }
     for (var shift = 56; shift >= 0; shift -= 8) {
-      padded.add((bitLen >> shift) & 0xff);
+      _buf[_bufLen++] = (bitLen >> shift) & 0xff;
     }
+    _compress(_buf, 0);
+    _bufLen = 0;
 
-    final h = <int>[
-      0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-      0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
-    ];
-
-    final w = List<int>.filled(64, 0);
-    for (var offset = 0; offset < padded.length; offset += 64) {
-      for (var i = 0; i < 16; i++) {
-        final j = offset + i * 4;
-        w[i] = ((padded[j] & 0xff) << 24) |
-            ((padded[j + 1] & 0xff) << 16) |
-            ((padded[j + 2] & 0xff) << 8) |
-            (padded[j + 3] & 0xff);
-      }
-      for (var i = 16; i < 64; i++) {
-        final s0 = _rotr(w[i - 15], 7) ^ _rotr(w[i - 15], 18) ^ ((w[i - 15] & 0xffffffff) >>> 3);
-        final s1 = _rotr(w[i - 2], 17) ^ _rotr(w[i - 2], 19) ^ ((w[i - 2] & 0xffffffff) >>> 10);
-        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) & 0xffffffff;
-      }
-
-      var a = h[0], b = h[1], c = h[2], d = h[3];
-      var e = h[4], f = h[5], g = h[6], hh = h[7];
-
-      for (var i = 0; i < 64; i++) {
-        final s1 = _rotr(e, 6) ^ _rotr(e, 11) ^ _rotr(e, 25);
-        final ch = (e & f) ^ ((~e) & g);
-        final temp1 = (hh + s1 + ch + _k[i] + w[i]) & 0xffffffff;
-        final s0 = _rotr(a, 2) ^ _rotr(a, 13) ^ _rotr(a, 22);
-        final maj = (a & b) ^ (a & c) ^ (b & c);
-        final temp2 = (s0 + maj) & 0xffffffff;
-
-        hh = g;
-        g = f;
-        f = e;
-        e = (d + temp1) & 0xffffffff;
-        d = c;
-        c = b;
-        b = a;
-        a = (temp1 + temp2) & 0xffffffff;
-      }
-
-      h[0] = (h[0] + a) & 0xffffffff;
-      h[1] = (h[1] + b) & 0xffffffff;
-      h[2] = (h[2] + c) & 0xffffffff;
-      h[3] = (h[3] + d) & 0xffffffff;
-      h[4] = (h[4] + e) & 0xffffffff;
-      h[5] = (h[5] + f) & 0xffffffff;
-      h[6] = (h[6] + g) & 0xffffffff;
-      h[7] = (h[7] + hh) & 0xffffffff;
-    }
-
-    final out = Uint8List(32);
     for (var i = 0; i < 8; i++) {
-      out[i * 4] = (h[i] >> 24) & 0xff;
-      out[i * 4 + 1] = (h[i] >> 16) & 0xff;
-      out[i * 4 + 2] = (h[i] >> 8) & 0xff;
-      out[i * 4 + 3] = h[i] & 0xff;
+      final v = _h[i];
+      out[i * 4] = (v >> 24) & 0xff;
+      out[i * 4 + 1] = (v >> 16) & 0xff;
+      out[i * 4 + 2] = (v >> 8) & 0xff;
+      out[i * 4 + 3] = v & 0xff;
     }
+  }
+
+  Uint8List finish() {
+    final out = Uint8List(32);
+    finishInto(out);
     return out;
   }
 }
