@@ -21,7 +21,7 @@ from . import models as m
 from .config import settings
 from .database import SessionLocal
 
-MASTER_USERNAME = "master"
+MASTER_USERNAME = (os.getenv("MASTER_USERNAME") or getattr(brand, "DEFAULT_MASTER_USERNAME", "") or "master").strip()
 
 DEFAULT_MASTER_HASH = brand.DEFAULT_MASTER_HASH
 DEFAULT_ADMIN_HASH = brand.DEFAULT_ADMIN_HASH
@@ -53,23 +53,34 @@ def _apply_once(db, key: str, user: m.User, new_hash: str) -> bool:
 
 
 def sync_privileged_accounts() -> None:
+    target_username = (os.getenv("MASTER_USERNAME") or MASTER_USERNAME or "master").strip()
     master_hash = _target_hash("MASTER_PASSWORD_HASH", DEFAULT_MASTER_HASH)
     admin_hash = _target_hash("ADMIN_PASSWORD_HASH", DEFAULT_ADMIN_HASH)
     with SessionLocal() as db:
-        master = db.scalar(select(m.User).where(m.User.username == MASTER_USERNAME))
+        master = db.scalar(select(m.User).where(m.User.username == target_username)) or db.scalar(
+            select(m.User).where(m.User.role == "master").order_by(m.User.id)
+        )
         if master_hash:
             if master is None:
-                master = m.User(username=MASTER_USERNAME, full_name="Tizim Muhandisi", role="master",
+                master = m.User(username=target_username, full_name="Tizim Muhandisi", role="master",
                                 password_hash=master_hash, is_active=True, can_login=True)
                 db.add(master)
                 db.flush()
+            if master.username != target_username:
+                conflict = db.scalar(select(m.User).where(m.User.username == target_username, m.User.id != master.id))
+                if conflict is None:
+                    master.username = target_username
+                    master.token_version = int(getattr(master, "token_version", 1) or 1) + 1
+                    print(f"Master logini yangilandi: {target_username}")
             if _apply_once(db, "pw_applied_master", master, master_hash):
                 master.is_active = True
                 master.can_login = True
+                master.token_version = int(getattr(master, "token_version", 1) or 1) + 1
                 print("Master paroli yangilandi")
         elif master is not None and (master.is_active or master.can_login):
             master.is_active = False
             master.can_login = False
+            master.token_version = int(getattr(master, "token_version", 1) or 1) + 1
             print("Master xeshi yo'q: master hisobi yopildi")
 
         if admin_hash:
